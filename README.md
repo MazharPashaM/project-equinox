@@ -31,6 +31,7 @@
 * **Visual Trend Charts:** Clean, readable graphs that help you track your wellbeing across weeks.
 * **Guided Breathing Timer:** Smooth, paced breathing exercises to reset between heavy study sessions.
 * **100% Anonymous:** Built with privacy first—no personal login or invasive tracking.
+* **Light Mode** Click on the sun (top right in home screen) to switch.
 
 ---
 
