@@ -1,134 +1,497 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Animated, Modal, Image } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  StyleSheet,
+  TouchableOpacity,
+  KeyboardAvoidingView,
+  Platform,
+  Animated,
+  Image,
+  ScrollView,
+  StatusBar,
+  AccessibilityInfo,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { COLORS, SPACING, RADIUS, SHADOWS } from '../theme';
+import { Feather } from '@expo/vector-icons';
+import { SPACING, RADIUS, useTheme, AmbientBackground } from '../theme';
+import SpringModal from '../components/SpringModal';
 
 export default function OnboardingScreen({ navigation }: any) {
+  const { COLORS, CARD_SHADOW, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+
   const [nickname, setNickname] = useState('');
   const [toast, setToast] = useState({ visible: false, title: '', message: '' });
+  const [showPolicyModal, setShowPolicyModal] = useState(false);
 
   const fadeLogo = useRef(new Animated.Value(0)).current;
   const fadeTitle = useRef(new Animated.Value(0)).current;
   const fadeInput = useRef(new Animated.Value(0)).current;
   const fadeBtn = useRef(new Animated.Value(0)).current;
-  const slideLogo = useRef(new Animated.Value(30)).current;
-  const slideTitle = useRef(new Animated.Value(20)).current;
+  const slideLogo = useRef(new Animated.Value(20)).current;
+  const slideTitle = useRef(new Animated.Value(16)).current;
+  const btnScale = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    Animated.sequence([
-      Animated.delay(150),
-      Animated.parallel([
-        Animated.timing(fadeLogo, { toValue: 1, duration: 800, useNativeDriver: true }),
-        Animated.spring(slideLogo, { toValue: 0, friction: 8, useNativeDriver: true })
-      ]),
-      Animated.parallel([
-        Animated.timing(fadeTitle, { toValue: 1, duration: 500, useNativeDriver: true }),
-        Animated.timing(slideTitle, { toValue: 0, duration: 500, useNativeDriver: true })
-      ]),
-      Animated.timing(fadeInput, { toValue: 1, duration: 350, useNativeDriver: true }),
-      Animated.timing(fadeBtn, { toValue: 1, duration: 350, useNativeDriver: true })
-    ]).start();
-  }, []);
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduceMotion) => {
+        if (!mounted) return;
+        if (reduceMotion) {
+          fadeLogo.setValue(1);
+          fadeTitle.setValue(1);
+          fadeInput.setValue(1);
+          fadeBtn.setValue(1);
+          slideLogo.setValue(0);
+          slideTitle.setValue(0);
+          return;
+        }
+
+        Animated.sequence([
+          Animated.delay(100),
+          Animated.parallel([
+            Animated.timing(fadeLogo, { toValue: 1, duration: 500, useNativeDriver: true }),
+            Animated.spring(slideLogo, { toValue: 0, friction: 8, useNativeDriver: true }),
+          ]),
+          Animated.parallel([
+            Animated.timing(fadeTitle, { toValue: 1, duration: 400, useNativeDriver: true }),
+            Animated.timing(slideTitle, { toValue: 0, duration: 400, useNativeDriver: true }),
+          ]),
+          Animated.timing(fadeInput, { toValue: 1, duration: 300, useNativeDriver: true }),
+          Animated.timing(fadeBtn, { toValue: 1, duration: 300, useNativeDriver: true }),
+        ]).start();
+      })
+      .catch(() => {
+        fadeLogo.setValue(1);
+        fadeTitle.setValue(1);
+        fadeInput.setValue(1);
+        fadeBtn.setValue(1);
+        slideLogo.setValue(0);
+        slideTitle.setValue(0);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [fadeLogo, fadeTitle, fadeInput, fadeBtn, slideLogo, slideTitle]);
+
+  const handleBtnPressIn = () => {
+    Animated.spring(btnScale, {
+      toValue: 0.965,
+      friction: 6.5,
+      tension: 150,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handleBtnPressOut = () => {
+    Animated.spring(btnScale, {
+      toValue: 1,
+      friction: 5.5,
+      tension: 130,
+      useNativeDriver: true,
+    }).start();
+  };
 
   const handleContinue = async () => {
-    if (!nickname.trim()) {
-      setToast({ visible: true, title: 'Required', message: 'Please enter a nickname to continue.' });
+    const trimmedName = nickname.trim();
+    if (!trimmedName) {
+      setToast({
+        visible: true,
+        title: 'Nickname Required',
+        message: 'Enter any nickname you prefer so Equinox stays personal and anonymous.',
+      });
       return;
     }
+
     try {
-      await AsyncStorage.setItem('equinox_nickname', nickname);
-      // Directs to CheckIn and passes a flag indicating it is the first launch
+      await AsyncStorage.setItem('equinox_nickname', trimmedName);
       navigation.replace('CheckIn', { isInitial: true });
     } catch (error) {
-      console.error(error);
+      console.error('Failed to save nickname:', error);
+      setToast({
+        visible: true,
+        title: 'Storage Error',
+        message: 'Could not save your nickname locally. Please try again.',
+      });
     }
   };
 
+  const ctaGradient = isDark
+    ? ([COLORS.accentElectricBlue, COLORS.accentElectricBlue] as const)
+    : COLORS.breathingGradient;
+
   return (
-    <LinearGradient 
-      colors={[COLORS.backgroundPrimary, COLORS.backgroundSecondary, COLORS.backgroundPrimary]} 
-      style={styles.container}
-    >
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.content}>
-        
-        <Animated.View style={[styles.logoContainer, { opacity: fadeLogo, transform: [{ translateY: slideLogo }] }]}>
-          <Image 
-            source={require('../assets/Equinox Logo.png')} 
-            style={styles.logoImage}
-            resizeMode="contain"
-          />
-        </Animated.View>
+    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <AmbientBackground />
 
-        <Animated.View style={[styles.formContainer, { opacity: fadeTitle, transform: [{ translateY: slideTitle }] }]}>
-          <Text style={styles.title}>Welcome to Equinox</Text>
-          <Text style={styles.subtitle}>
-            Balancing your academic growth with your mental wellbeing. What should we call you?
-          </Text>
-        </Animated.View>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.flex}
+      >
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingTop: Math.max(insets.top + 28, 44),
+              paddingBottom: Math.max(insets.bottom + 24, 32),
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Animated.View
+            style={[
+              styles.logoContainer,
+              { opacity: fadeLogo, transform: [{ translateY: slideLogo }] },
+            ]}
+          >
+            <View style={[styles.logoShadowWrap, !isDark && styles.logoShadowLight]}>
+              <Image
+                source={require('../assets/Equinox Logo.png')}
+                style={styles.logoImage}
+                resizeMode="contain"
+                accessibilityLabel="Equinox logo"
+              />
+            </View>
+          </Animated.View>
 
-        <Animated.View style={[styles.inputAndActions, { opacity: fadeInput }]}>
-          <TextInput 
-            style={styles.inputRounded}
-            placeholder="Your Nickname"
-            placeholderTextColor={COLORS.textMuted}
-            value={nickname}
-            onChangeText={setNickname}
-            selectionColor={COLORS.accentCyan}
-          />
-
-          <Animated.View style={{ opacity: fadeBtn, width: '100%', alignItems: 'center' }}>
-            <TouchableOpacity style={styles.continueBtn} onPress={handleContinue}>
-              <Text style={styles.continueBtnText}>Begin Journey</Text>
-            </TouchableOpacity>
-
-            <Text style={styles.termsText}>
-              By continuing, you agree to our <Text style={styles.termsLink}>Terms & Conditions</Text> and <Text style={styles.termsLink}>Privacy Policy</Text>.
+          <Animated.View
+            style={[
+              styles.formContainer,
+              { opacity: fadeTitle, transform: [{ translateY: slideTitle }] },
+            ]}
+          >
+            <Text
+              style={[styles.title, { color: COLORS.textPrimary }]}
+              accessibilityRole="header"
+              maxFontSizeMultiplier={1.25}
+            >
+              Welcome to Equinox
+            </Text>
+            <Text
+              style={[styles.subtitle, { color: COLORS.textSecondary }]}
+              maxFontSizeMultiplier={1.3}
+            >
+              Balancing your academic growth with your mental wellbeing. What should we call you?
             </Text>
           </Animated.View>
-        </Animated.View>
+
+          <Animated.View style={[styles.inputAndActions, { opacity: fadeInput }]}>
+            <TextInput
+              style={[
+                styles.inputRounded,
+                CARD_SHADOW,
+                {
+                  backgroundColor: COLORS.surfaceCard,
+                  borderColor: COLORS.border,
+                  color: COLORS.textPrimary,
+                },
+              ]}
+              placeholder="Your Nickname"
+              placeholderTextColor={COLORS.textMuted}
+              value={nickname}
+              onChangeText={setNickname}
+              selectionColor={COLORS.primaryAccent}
+              returnKeyType="done"
+              onSubmitEditing={handleContinue}
+              maxLength={28}
+              accessibilityLabel="Enter your nickname"
+            />
+
+            <Animated.View style={[styles.actionBlock, { opacity: fadeBtn }]}>
+              <Animated.View style={[styles.fullWidthBtn, { transform: [{ scale: btnScale }] }]}>
+                <TouchableOpacity
+                  onPressIn={handleBtnPressIn}
+                  onPressOut={handleBtnPressOut}
+                  onPress={handleContinue}
+                  activeOpacity={0.88}
+                  accessibilityRole="button"
+                  accessibilityLabel="Begin Journey"
+                >
+                  <LinearGradient
+                    colors={ctaGradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[styles.continueBtn, styles.ctaShadow]}
+                  >
+                    <Text style={styles.continueBtnText} maxFontSizeMultiplier={1.2}>
+                      Begin Journey
+                    </Text>
+                    <Feather name="arrow-right" size={18} color="#FFFFFF" style={styles.btnArrow} />
+                  </LinearGradient>
+                </TouchableOpacity>
+              </Animated.View>
+
+              <TouchableOpacity
+                onPress={() => setShowPolicyModal(true)}
+                activeOpacity={0.75}
+                style={styles.termsTouchTarget}
+                accessibilityRole="button"
+                accessibilityLabel="View Terms, Conditions, and Local-First Privacy Policy"
+              >
+                <Text
+                  style={[styles.termsText, { color: COLORS.textSecondary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  By continuing, you agree to our{' '}
+                  <Text
+                    style={[
+                      styles.termsLink,
+                      { color: isDark ? COLORS.accentAmber : COLORS.primaryAccent },
+                    ]}
+                  >
+                    Terms & Privacy Policy
+                  </Text>
+                  .
+                </Text>
+              </TouchableOpacity>
+            </Animated.View>
+          </Animated.View>
+        </ScrollView>
       </KeyboardAvoidingView>
 
-      <Modal transparent visible={toast.visible} animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.toastBox}>
-            <Text style={styles.toastTitle}>{toast.title}</Text>
-            <Text style={styles.toastMessage}>{toast.message}</Text>
-            <TouchableOpacity style={styles.toastBtn} onPress={() => setToast({ ...toast, visible: false })}>
-              <Text style={styles.toastBtnText}>Got it</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-      
+      <SpringModal
+        visible={toast.visible}
+        onClose={() => setToast({ ...toast, visible: false })}
+        maxWidth={360}
+      >
+        <Text
+          style={[styles.toastTitle, { color: COLORS.accentAmber }]}
+          maxFontSizeMultiplier={1.25}
+        >
+          {toast.title}
+        </Text>
+        <Text
+          style={[styles.toastMessage, { color: COLORS.textSecondary }]}
+          maxFontSizeMultiplier={1.25}
+        >
+          {toast.message}
+        </Text>
+        <TouchableOpacity
+          onPress={() => setToast({ ...toast, visible: false })}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss notice"
+        >
+          <LinearGradient
+            colors={ctaGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.toastBtn}
+          >
+            <Text style={styles.toastBtnText} maxFontSizeMultiplier={1.2}>
+              Got it
+            </Text>
+          </LinearGradient>
+        </TouchableOpacity>
+      </SpringModal>
+
+      <SpringModal
+        visible={showPolicyModal}
+        onClose={() => setShowPolicyModal(false)}
+        maxWidth={360}
+      >
+        <Text
+          style={[styles.policyTitle, { color: COLORS.textPrimary }]}
+          maxFontSizeMultiplier={1.25}
+        >
+          Privacy & Wellbeing Notice
+        </Text>
+        <Text
+          style={[styles.policyBody, { color: COLORS.textSecondary }]}
+          maxFontSizeMultiplier={1.25}
+        >
+          •{' '}
+          <Text style={[styles.policyBold, { color: COLORS.textPrimary }]}>
+            Local-First Storage:
+          </Text>{' '}
+          Your nickname, mood entries, notes, and photos stay exclusively on your device using AsyncStorage. Nothing is uploaded to external servers.
+        </Text>
+        <Text
+          style={[styles.policyBody, { color: COLORS.textSecondary }]}
+          maxFontSizeMultiplier={1.25}
+        >
+          •{' '}
+          <Text style={[styles.policyBold, { color: COLORS.textPrimary }]}>
+            Wellbeing Scope:
+          </Text>{' '}
+          Equinox is a personal reflection and coping companion—not a medical diagnosis or replacement for professional counseling.
+        </Text>
+        <TouchableOpacity
+          onPress={() => setShowPolicyModal(false)}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Close privacy and wellbeing notice"
+        >
+          <LinearGradient
+            colors={ctaGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.toastBtn}
+          >
+            <Text style={styles.toastBtnText} maxFontSizeMultiplier={1.2}>
+              Understood
+            </Text>
+          </LinearGradient>
+        </TouchableOpacity>
+      </SpringModal>
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { flex: 1, justifyContent: 'center' },
-
-  logoContainer: { alignItems: 'center', marginBottom: SPACING.xl, ...SHADOWS.glowCyan },
-  logoImage: { width: 160, height: 160, borderRadius: RADIUS.lg }, 
-
-  formContainer: { paddingHorizontal: SPACING.xl, alignItems: 'center' },
-  title: { fontSize: 32, fontFamily: 'Manrope_800ExtraBold', color: COLORS.textPrimary, marginBottom: SPACING.sm, textAlign: 'center' },
-  subtitle: { fontSize: 15, fontFamily: 'Manrope_500Medium', color: COLORS.textSecondary, textAlign: 'center', marginBottom: SPACING.xl, paddingHorizontal: SPACING.md, lineHeight: 24 },
-  
-  inputAndActions: { width: '100%', alignItems: 'center', paddingHorizontal: 40 },
-  inputRounded: { width: '100%', backgroundColor: COLORS.surfaceCard, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADIUS.md, color: COLORS.textPrimary, fontSize: 18, fontFamily: 'Manrope_600SemiBold', paddingVertical: 16, paddingHorizontal: 20, textAlign: 'center', marginBottom: SPACING.xl },
-  
-  continueBtn: { backgroundColor: COLORS.accentElectricBlue, width: '100%', paddingVertical: 18, borderRadius: RADIUS.pill, alignItems: 'center', marginBottom: SPACING.lg, ...SHADOWS.glowCyan },
-  continueBtnText: { color: COLORS.textPrimary, fontSize: 16, fontFamily: 'Manrope_700Bold', letterSpacing: 0.5 },
-
-  termsText: { fontSize: 12, color: COLORS.textMuted, textAlign: 'center', lineHeight: 18, paddingHorizontal: 10, fontFamily: 'Manrope_500Medium' },
-  termsLink: { textDecorationLine: 'underline', color: COLORS.accentAmber, fontFamily: 'Manrope_700Bold' },
-
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(6, 19, 37, 0.8)', justifyContent: 'center', alignItems: 'center', padding: SPACING.lg },
-  toastBox: { width: '85%', backgroundColor: COLORS.surfaceElevated, borderRadius: RADIUS.lg, padding: 30, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.subtle },
-  toastTitle: { fontSize: 22, fontFamily: 'Manrope_800ExtraBold', color: COLORS.statusWarning, marginBottom: 10, textAlign: 'center' },
-  toastMessage: { fontSize: 15, color: COLORS.textSecondary, textAlign: 'center', marginBottom: 25, lineHeight: 22, fontFamily: 'Manrope_500Medium' },
-  toastBtn: { backgroundColor: COLORS.accentCyan, paddingVertical: 14, paddingHorizontal: 35, borderRadius: RADIUS.md, width: '100%', alignItems: 'center' },
-  toastBtnText: { color: COLORS.backgroundPrimary, fontSize: 16, fontFamily: 'Manrope_700Bold' }
+  flex: { flex: 1 },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.lg,
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: SPACING.lg,
+  },
+  logoShadowWrap: {
+    borderRadius: RADIUS.lg,
+  },
+  logoShadowLight: {
+    shadowColor: '#071039',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    elevation: 8,
+  },
+  logoImage: {
+    width: 128,
+    height: 128,
+    borderRadius: RADIUS.lg,
+  },
+  formContainer: {
+    alignItems: 'center',
+    marginBottom: SPACING.lg,
+  },
+  title: {
+    fontSize: 30,
+    fontFamily: 'Manrope_800ExtraBold',
+    marginBottom: SPACING.sm,
+    textAlign: 'center',
+  },
+  subtitle: {
+    fontSize: 15,
+    fontFamily: 'Manrope_500Medium',
+    textAlign: 'center',
+    lineHeight: 23,
+    maxWidth: 320,
+  },
+  inputAndActions: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  inputRounded: {
+    width: '100%',
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    fontSize: 17,
+    fontFamily: 'Manrope_600SemiBold',
+    paddingVertical: 15,
+    paddingHorizontal: 18,
+    textAlign: 'center',
+    marginBottom: SPACING.lg,
+  },
+  actionBlock: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  fullWidthBtn: {
+    width: '100%',
+    marginBottom: SPACING.md,
+  },
+  ctaShadow: {
+    shadowColor: '#087EF5',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 18,
+    elevation: 8,
+  },
+  continueBtn: {
+    width: '100%',
+    minHeight: 54,
+    paddingVertical: 16,
+    borderRadius: RADIUS.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  continueBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 0.4,
+  },
+  btnArrow: {
+    position: 'absolute',
+    right: 22,
+  },
+  termsTouchTarget: {
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  termsText: {
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 18,
+    fontFamily: 'Manrope_500Medium',
+  },
+  termsLink: {
+    textDecorationLine: 'underline',
+    fontFamily: 'Manrope_700Bold',
+  },
+  toastTitle: {
+    fontSize: 20,
+    fontFamily: 'Manrope_800ExtraBold',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  toastMessage: {
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 22,
+    lineHeight: 21,
+    fontFamily: 'Manrope_500Medium',
+  },
+  policyTitle: {
+    fontSize: 19,
+    fontFamily: 'Manrope_800ExtraBold',
+    marginBottom: 14,
+  },
+  policyBody: {
+    fontSize: 13,
+    lineHeight: 20,
+    fontFamily: 'Manrope_500Medium',
+    marginBottom: 14,
+  },
+  policyBold: {
+    fontFamily: 'Manrope_700Bold',
+  },
+  toastBtn: {
+    paddingVertical: 14,
+    borderRadius: RADIUS.pill,
+    width: '100%',
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toastBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontFamily: 'Manrope_700Bold',
+  },
 });

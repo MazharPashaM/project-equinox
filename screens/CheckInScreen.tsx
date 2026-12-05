@@ -10,27 +10,27 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Dimensions,
   StatusBar,
-  Modal,
   Easing,
+  useWindowDimensions,
+  AccessibilityInfo,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Notifications from 'expo-notifications';
 import { Feather } from '@expo/vector-icons';
-import { useTheme, RADIUS, SHADOWS } from '../theme';
-import { useFocusEffect } from '@react-navigation/native';
+import { useTheme, RADIUS, SPACING, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
-
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const SLIDER_WIDTH = Math.min(SCREEN_WIDTH - 100, 300);
+import SpringModal from '../components/SpringModal';
+import { trackTrialAction } from '../utils/trialTelemetry';
 
 const MOODS = [
   { label: 'BAD', value: 1, color: '#1D59BB' },
-  { label: 'NOT BAD', value: 2, color: '#76B9FF' },
-  { label: 'NEUTRAL', value: 3, color: '#AFC5F8' },
-  { label: 'GOOD', value: 4, color: '#FEBD19' },
+  { label: 'NOT BAD', value: 2, color: '#3B82F6' },
+  { label: 'NEUTRAL', value: 3, color: '#087EF5' },
+  { label: 'GOOD', value: 4, color: '#F59E0B' },
   { label: 'EXCELLENT', value: 5, color: '#FCA311' },
 ];
 
@@ -50,7 +50,7 @@ const ACTIVITIES = [
   { id: 'sleep', label: 'Sleep', icon: 'moon' },
   { id: 'shopping', label: 'Shopping', icon: 'shopping-bag' },
   { id: 'music', label: 'Music', icon: 'headphones' },
-];
+] as const;
 
 const FEELINGS = [
   { id: 'happy', label: 'Happy', icon: 'smile' },
@@ -65,10 +65,170 @@ const FEELINGS = [
   { id: 'anxious', label: 'Anxious', icon: 'wind' },
   { id: 'down', label: 'Down', icon: 'cloud-drizzle' },
   { id: 'other', label: 'Other', icon: 'more-horizontal' },
-];
+] as const;
+
+const MAX_GRID_ITEMS = Math.max(ACTIVITIES.length, FEELINGS.length);
+
+const SelectableGridTile = ({
+  item,
+  index,
+  active,
+  onToggle,
+  entryAnim,
+  reduceMotion,
+  COLORS,
+  CARD_SHADOW,
+  isDark,
+}: {
+  item: { id: string; label: string; icon: string };
+  index: number;
+  active: boolean;
+  onToggle: (id: string) => void;
+  entryAnim: Animated.Value;
+  reduceMotion: boolean;
+  COLORS: any;
+  CARD_SHADOW: any;
+  isDark: boolean;
+}) => {
+  const pressScale = useRef(new Animated.Value(1)).current;
+  const selectPop = useRef(new Animated.Value(active ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      selectPop.setValue(active ? 1 : 0);
+      return;
+    }
+    Animated.spring(selectPop, {
+      toValue: active ? 1 : 0,
+      friction: 5.5,
+      tension: 150,
+      useNativeDriver: true,
+    }).start();
+  }, [active, reduceMotion, selectPop]);
+
+  const handlePressIn = () => {
+    if (reduceMotion) return;
+    Animated.spring(pressScale, {
+      toValue: 0.94,
+      friction: 6.5,
+      tension: 180,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    if (reduceMotion) return;
+    Animated.spring(pressScale, {
+      toValue: 1,
+      friction: 5.5,
+      tension: 140,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const entryScale = entryAnim.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] });
+
+  return (
+    <Animated.View
+      key={item.id + '-' + index}
+      style={[
+        styles.gridItemWrapper,
+        {
+          opacity: entryAnim,
+          transform: [{ scale: Animated.multiply(entryScale, pressScale) }],
+        },
+      ]}
+    >
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        onPress={() => onToggle(item.id)}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: active }}
+        accessibilityLabel={item.label}
+        style={[
+          styles.gridItem,
+          CARD_SHADOW,
+          {
+            backgroundColor: active
+              ? isDark
+                ? COLORS.surfaceElevated
+                : COLORS.accentSoft
+              : COLORS.surfaceCard,
+            borderColor: active ? COLORS.primaryAccent : COLORS.border,
+            borderWidth: active ? 1.5 : 1,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.iconWrap,
+            {
+              backgroundColor: active
+                ? isDark
+                  ? COLORS.accentSoft
+                  : '#FFFFFF'
+                : isDark
+                  ? 'rgba(255, 255, 255, 0.06)'
+                  : COLORS.surfaceElevated,
+              borderColor: active ? COLORS.accentSoftBorder : 'transparent',
+            },
+          ]}
+        >
+          <Feather
+            name={item.icon as any}
+            size={18}
+            color={active ? COLORS.primaryAccent : COLORS.textSecondary}
+          />
+        </View>
+        <Text
+          style={[
+            styles.gridLabel,
+            {
+              color: active
+                ? isDark
+                  ? COLORS.textPrimary
+                  : COLORS.primaryAccent
+                : COLORS.textSecondary,
+            },
+          ]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          maxFontSizeMultiplier={1.15}
+        >
+          {item.label}
+        </Text>
+
+        {active && (
+          <Animated.View
+            style={[
+              styles.selectedIndicator,
+              {
+                backgroundColor: COLORS.primaryAccent,
+                transform: [
+                  {
+                    scale: selectPop.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.3, 1],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          />
+        )}
+      </TouchableOpacity>
+    </Animated.View>
+  );
+};
 
 export default function CheckInScreen({ navigation, route }: any) {
-  const { COLORS, isDark } = useTheme();
+  const { COLORS, CARD_SHADOW, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const sliderWidth = Math.min(Math.max(screenWidth - 96, 220), 300);
+
   const isInitial = route?.params?.isInitial || false;
 
   const [nickname, setNickname] = useState('Explorer');
@@ -80,11 +240,11 @@ export default function CheckInScreen({ navigation, route }: any) {
   const [isSaving, setIsSaving] = useState(false);
   const [currentMoodIndex, setCurrentMoodIndex] = useState(2);
   const [showCounselorModal, setShowCounselorModal] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
 
-  const sliderAnim = useRef(new Animated.Value(SLIDER_WIDTH / 2)).current;
-  const sliderVal = useRef(SLIDER_WIDTH / 2);
-  const dragStart = useRef(SLIDER_WIDTH / 2);
-  const [sliderWidth] = useState(SLIDER_WIDTH);
+  const sliderAnim = useRef(new Animated.Value(sliderWidth / 2)).current;
+  const sliderVal = useRef(sliderWidth / 2);
+  const dragStart = useRef(sliderWidth / 2);
 
   const stepOpacity = useRef(new Animated.Value(1)).current;
   const stepTranslateX = useRef(new Animated.Value(0)).current;
@@ -92,36 +252,78 @@ export default function CheckInScreen({ navigation, route }: any) {
   const faceTranslateY = useRef(new Animated.Value(0)).current;
   const faceFloat = useRef(new Animated.Value(0)).current;
   const faceBlink = useRef(new Animated.Value(1)).current;
-  
-  const gridItemAnims = useRef(ACTIVITIES.map(() => new Animated.Value(0))).current;
-  const completionOpacity = useRef(new Animated.Value(0)).current; 
+
+  const gridItemAnims = useRef(
+    Array.from({ length: MAX_GRID_ITEMS }, () => new Animated.Value(1))
+  ).current;
+  const completionOpacity = useRef(new Animated.Value(0)).current;
   const completionTitleAnim = useRef(new Animated.Value(0)).current;
   const completionSubAnim = useRef(new Animated.Value(0)).current;
   const completionBtnAnims = useRef(new Animated.Value(0)).current;
 
   const screenSlideAnim = useRef(new Animated.Value(0)).current;
-  const entryBack = useRef(new Animated.Value(0)).current;
-  const entryGreeting = useRef(new Animated.Value(0)).current;
-  const entryFace = useRef(new Animated.Value(0)).current;
-  const entryContent = useRef(new Animated.Value(0)).current;
-  const entryBottom = useRef(new Animated.Value(0)).current;
+  const entryBack = useRef(new Animated.Value(1)).current;
+  const entryGreeting = useRef(new Animated.Value(1)).current;
+  const entryFace = useRef(new Animated.Value(1)).current;
+  const entryContent = useRef(new Animated.Value(1)).current;
+  const entryBottom = useRef(new Animated.Value(1)).current;
   const transitionLocked = useRef(false);
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) setReduceMotion(enabled);
+      })
+      .catch(() => {});
+
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      (enabled) => setReduceMotion(enabled)
+    );
+    return () => {
+      mounted = false;
+      subscription?.remove?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const target = (currentMoodIndex / 4) * sliderWidth;
+    sliderVal.current = target;
+    sliderAnim.setValue(target);
+  }, [sliderWidth]);
 
   useFocusEffect(
     useCallback(() => {
-      const startX = globalNavDirection === 'right' ? SCREEN_WIDTH * 0.15 : -SCREEN_WIDTH * 0.15;
+      if (reduceMotion) {
+        screenSlideAnim.setValue(0);
+        [entryBack, entryGreeting, entryFace, entryContent, entryBottom].forEach((a) =>
+          a.setValue(1)
+        );
+        return () => {
+          transitionLocked.current = false;
+        };
+      }
 
+      const startX = globalNavDirection === 'right' ? screenWidth * 0.08 : -screenWidth * 0.08;
       screenSlideAnim.setValue(startX);
-      [entryBack, entryGreeting, entryFace, entryContent, entryBottom].forEach(animation => animation.setValue(0));
+      [entryBack, entryGreeting, entryFace, entryContent, entryBottom].forEach((a) =>
+        a.setValue(0)
+      );
 
       Animated.parallel([
-        Animated.timing(screenSlideAnim, { toValue: 0, duration: 400, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.stagger(40, [
-          Animated.timing(entryBack, { toValue: 1, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-          Animated.timing(entryGreeting, { toValue: 1, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-          Animated.timing(entryFace, { toValue: 1, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-          Animated.timing(entryContent, { toValue: 1, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-          Animated.timing(entryBottom, { toValue: 1, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(screenSlideAnim, {
+          toValue: 0,
+          duration: 300,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.stagger(35, [
+          Animated.timing(entryBack, { toValue: 1, duration: 260, useNativeDriver: true }),
+          Animated.timing(entryGreeting, { toValue: 1, duration: 260, useNativeDriver: true }),
+          Animated.timing(entryFace, { toValue: 1, duration: 260, useNativeDriver: true }),
+          Animated.timing(entryContent, { toValue: 1, duration: 260, useNativeDriver: true }),
+          Animated.timing(entryBottom, { toValue: 1, duration: 260, useNativeDriver: true }),
         ]),
       ]).start();
 
@@ -129,7 +331,16 @@ export default function CheckInScreen({ navigation, route }: any) {
         screenSlideAnim.stopAnimation();
         transitionLocked.current = false;
       };
-    }, [])
+    }, [
+      reduceMotion,
+      screenWidth,
+      screenSlideAnim,
+      entryBack,
+      entryGreeting,
+      entryFace,
+      entryContent,
+      entryBottom,
+    ])
   );
 
   useEffect(() => {
@@ -154,9 +365,15 @@ export default function CheckInScreen({ navigation, route }: any) {
   }, [sliderAnim, sliderWidth]);
 
   useEffect(() => {
+    if (reduceMotion) {
+      faceFloat.setValue(0);
+      faceBlink.setValue(1);
+      return;
+    }
+
     const floatLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(faceFloat, { toValue: -4, duration: 1500, useNativeDriver: true }),
+        Animated.timing(faceFloat, { toValue: -3, duration: 1500, useNativeDriver: true }),
         Animated.timing(faceFloat, { toValue: 0, duration: 1500, useNativeDriver: true }),
       ])
     );
@@ -182,67 +399,112 @@ export default function CheckInScreen({ navigation, route }: any) {
       floatLoop.stop();
       if (blinkTimeout) clearTimeout(blinkTimeout);
     };
-  }, [faceFloat, faceBlink]);
+  }, [faceFloat, faceBlink, reduceMotion]);
 
-  const clamp = (value: number) => Math.max(0, Math.min(sliderWidth, value));
+  const clamp = useCallback(
+    (value: number) => Math.max(0, Math.min(sliderWidth, value)),
+    [sliderWidth]
+  );
 
-  const moveSliderTo = (value: number) => {
-    const target = clamp(value);
-    Animated.spring(sliderAnim, {
-      toValue: target,
-      useNativeDriver: false,
-      friction: 7,
-      tension: 55,
-    }).start();
-  };
+  const moveSliderTo = useCallback(
+    (value: number) => {
+      const target = clamp(value);
+      if (reduceMotion) {
+        sliderAnim.setValue(target);
+        return;
+      }
+      Animated.spring(sliderAnim, {
+        toValue: target,
+        useNativeDriver: false,
+        friction: 7,
+        tension: 55,
+      }).start();
+    },
+    [clamp, reduceMotion, sliderAnim]
+  );
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => { dragStart.current = sliderVal.current; },
-        onPanResponderMove: (_, gesture) => { sliderAnim.setValue(clamp(dragStart.current + gesture.dx)); },
+        onPanResponderGrant: () => {
+          dragStart.current = sliderVal.current;
+        },
+        onPanResponderMove: (_, gesture) => {
+          sliderAnim.setValue(clamp(dragStart.current + gesture.dx));
+        },
         onPanResponderRelease: () => {
           const step = sliderWidth / 4;
           const snapped = Math.round(sliderVal.current / step) * step;
           moveSliderTo(snapped);
         },
       }),
-    [sliderWidth, sliderAnim]
+    [sliderWidth, sliderAnim, clamp, moveSliderTo]
   );
 
   const moodOverlay = sliderAnim.interpolate({
     inputRange: [0, sliderWidth / 4, sliderWidth / 2, (sliderWidth * 3) / 4, sliderWidth],
-    outputRange: MOODS.map(m => m.color),
+    outputRange: MOODS.map((m) => m.color),
     extrapolate: 'clamp',
   });
 
-  const eyeScaleY = sliderAnim.interpolate({ inputRange: [0, sliderWidth / 2, sliderWidth], outputRange: [0.45, 1, 0.84], extrapolate: 'clamp' });
-  const eyeScaleX = sliderAnim.interpolate({ inputRange: [0, sliderWidth / 2, sliderWidth], outputRange: [0.68, 1, 0.84], extrapolate: 'clamp' });
-  const mouthScale = sliderAnim.interpolate({ inputRange: [0, sliderWidth / 2, sliderWidth], outputRange: [-0.9, 0.25, 1], extrapolate: 'clamp' });
+  const eyeScaleY = sliderAnim.interpolate({
+    inputRange: [0, sliderWidth / 2, sliderWidth],
+    outputRange: [0.45, 1, 0.84],
+    extrapolate: 'clamp',
+  });
+  const eyeScaleX = sliderAnim.interpolate({
+    inputRange: [0, sliderWidth / 2, sliderWidth],
+    outputRange: [0.68, 1, 0.84],
+    extrapolate: 'clamp',
+  });
+  const mouthScale = sliderAnim.interpolate({
+    inputRange: [0, sliderWidth / 2, sliderWidth],
+    outputRange: [-0.9, 0.25, 1],
+    extrapolate: 'clamp',
+  });
 
-  const toggleSelection = (id: string, list: string[], setList: React.Dispatch<React.SetStateAction<string[]>>) => {
-    setList(previous => {
-      if (previous.includes(id)) return previous.filter(item => item !== id);
-      if (previous.length < 10) return [...previous, id];
-      return previous;
-    });
-  };
+  const toggleSelection = useCallback(
+    (id: string, setList: React.Dispatch<React.SetStateAction<string[]>>) => {
+      setList((previous) => {
+        if (previous.includes(id)) return previous.filter((item) => item !== id);
+        if (previous.length < 10) return [...previous, id];
+        return previous;
+      });
+    },
+    []
+  );
 
   const triggerGridAnimation = () => {
-    gridItemAnims.forEach(anim => anim.setValue(0));
-    Animated.stagger(35, gridItemAnims.map(anim => 
-      Animated.spring(anim, { toValue: 1, friction: 6, tension: 70, useNativeDriver: true })
-    )).start();
+    if (reduceMotion) {
+      gridItemAnims.forEach((anim) => anim.setValue(1));
+      return;
+    }
+    gridItemAnims.forEach((anim) => anim.setValue(0));
+    Animated.stagger(
+      25,
+      gridItemAnims.map((anim) =>
+        Animated.spring(anim, { toValue: 1, friction: 7, tension: 75, useNativeDriver: true })
+      )
+    ).start();
   };
 
   const animateStepTransition = (nextStep: number, direction: 'forward' | 'backward') => {
     if (transitionLocked.current || nextStep < 1 || nextStep > 4) return;
-    transitionLocked.current = true;
 
-    const offset = direction === 'forward' ? -22 : 22;
-    const incomingOffset = direction === 'forward' ? 22 : -22;
+    if (reduceMotion) {
+      faceScale.setValue(nextStep === 1 ? 1 : 0.72);
+      faceTranslateY.setValue(0);
+      stepOpacity.setValue(1);
+      stepTranslateX.setValue(0);
+      setCurrentStep(nextStep);
+      return;
+    }
+
+    transitionLocked.current = true;
+    const offset = direction === 'forward' ? -18 : 18;
+    const incomingOffset = direction === 'forward' ? 18 : -18;
 
     stepOpacity.stopAnimation();
     stepTranslateX.stopAnimation();
@@ -250,11 +512,20 @@ export default function CheckInScreen({ navigation, route }: any) {
     faceTranslateY.stopAnimation();
 
     Animated.parallel([
-      Animated.timing(stepOpacity, { toValue: 0, duration: 95, useNativeDriver: true }),
-      Animated.timing(stepTranslateX, { toValue: offset, duration: 120, useNativeDriver: true }),
-      // Increased scaling and negative Y translation to tuck the face smoothly out of the way for the grid steps
-      Animated.timing(faceScale, { toValue: nextStep === 1 ? 1 : 0.75, duration: 250, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(faceTranslateY, { toValue: nextStep === 1 ? 0 : -45, duration: 250, easing: Easing.out(Easing.cubic), useNativeDriver: true }), 
+      Animated.timing(stepOpacity, { toValue: 0, duration: 90, useNativeDriver: true }),
+      Animated.timing(stepTranslateX, { toValue: offset, duration: 110, useNativeDriver: true }),
+      Animated.timing(faceScale, {
+        toValue: nextStep === 1 ? 1 : 0.72,
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(faceTranslateY, {
+        toValue: 0,
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
     ]).start(({ finished }) => {
       if (!finished) {
         transitionLocked.current = false;
@@ -264,14 +535,21 @@ export default function CheckInScreen({ navigation, route }: any) {
       stepOpacity.setValue(0);
       stepTranslateX.setValue(incomingOffset);
       setCurrentStep(nextStep);
-      
+
       if (nextStep === 2 || nextStep === 3) triggerGridAnimation();
 
       requestAnimationFrame(() => {
         Animated.parallel([
-          Animated.timing(stepOpacity, { toValue: 1, duration: 145, useNativeDriver: true }),
-          Animated.spring(stepTranslateX, { toValue: 0, friction: 8, tension: 60, useNativeDriver: true }),
-        ]).start(() => { transitionLocked.current = false; });
+          Animated.timing(stepOpacity, { toValue: 1, duration: 140, useNativeDriver: true }),
+          Animated.spring(stepTranslateX, {
+            toValue: 0,
+            friction: 8,
+            tension: 65,
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          transitionLocked.current = false;
+        });
       });
     });
   };
@@ -282,15 +560,30 @@ export default function CheckInScreen({ navigation, route }: any) {
   };
 
   const checkLowMoodAlerts = async (allCheckins: any[]) => {
-    if (allCheckins.length < 3) return;
-    const lastThree = allCheckins.slice(-3);
-    const allLow = lastThree.every(item => item.mood < 3);
+    const moodEntries = allCheckins.filter(
+      (item) => item && item.type !== 'photo' && typeof item.mood === 'number'
+    );
+    if (moodEntries.length < 3) return;
+
+    const lastThree = moodEntries.slice(-3);
+    const allLow = lastThree.every((item) => item.mood < 3);
 
     if (allLow) {
-      await Notifications.scheduleNotificationAsync({
-        content: { title: 'We are here for you 💙', body: 'Consider reaching out to your campus counselor for support.', sound: true },
-        trigger: null,
-      });
+      try {
+        const notifsSetting = await AsyncStorage.getItem('equinox_notifs_enabled');
+        if (notifsSetting !== 'false') {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: 'We are here for you',
+              body: 'Your last few check-ins were low. Consider taking a breath or talking to your campus counselor.',
+              sound: true,
+            },
+            trigger: null,
+          });
+        }
+      } catch (notifError) {
+        console.warn('Could not schedule local alert notification:', notifError);
+      }
       setShowCounselorModal(true);
     }
   };
@@ -303,43 +596,100 @@ export default function CheckInScreen({ navigation, route }: any) {
     const activeMood = Math.round((clampedVal / sliderWidth) * 4) + 1;
 
     try {
-      const newRecord = { nickname, mood: activeMood, activities: selectedActivities, feelings: selectedFeelings, title, note, date: new Date().toISOString() };
+      const newRecord = {
+        id: 'chk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        type: 'mood',
+        nickname,
+        mood: activeMood,
+        activities: selectedActivities,
+        feelings: selectedFeelings,
+        title: title.trim(),
+        note: note.trim(),
+        date: new Date().toISOString(),
+      };
       const existingData = await AsyncStorage.getItem('equinox_checkins');
-      const checkinsArray = existingData ? JSON.parse(existingData) : [];
+      const parsed = existingData ? JSON.parse(existingData) : [];
+      const checkinsArray = Array.isArray(parsed) ? parsed : [];
       checkinsArray.push(newRecord);
 
       await AsyncStorage.setItem('equinox_checkins', JSON.stringify(checkinsArray));
+
+      trackTrialAction('checkin_completed', {
+        mood: activeMood,
+        hasNote: note.trim().length > 0,
+        hasTitle: title.trim().length > 0,
+        activityCount: selectedActivities.length,
+        feelingCount: selectedFeelings.length,
+      });
+
       await checkLowMoodAlerts(checkinsArray);
 
-      completionOpacity.setValue(0);
-      completionTitleAnim.setValue(0);
-      completionSubAnim.setValue(0);
-      completionBtnAnims.setValue(0);
-      
       setCurrentStep(5);
-      
-      Animated.timing(completionOpacity, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-      
-      Animated.stagger(80, [
-        Animated.spring(completionTitleAnim, { toValue: 1, friction: 8, tension: 50, useNativeDriver: true }),
-        Animated.spring(completionSubAnim, { toValue: 1, friction: 8, tension: 50, useNativeDriver: true }),
-        Animated.spring(completionBtnAnims, { toValue: 1, friction: 7, tension: 45, useNativeDriver: true }) 
-      ]).start();
 
-    } catch (error) { console.error('Unable to save check-in:', error); } 
-    finally { setIsSaving(false); }
+      if (reduceMotion) {
+        completionOpacity.setValue(1);
+        completionTitleAnim.setValue(1);
+        completionSubAnim.setValue(1);
+        completionBtnAnims.setValue(1);
+      } else {
+        completionOpacity.setValue(0);
+        completionTitleAnim.setValue(0);
+        completionSubAnim.setValue(0);
+        completionBtnAnims.setValue(0);
+
+        Animated.timing(completionOpacity, {
+          toValue: 1,
+          duration: 300,
+          useNativeDriver: true,
+        }).start();
+
+        Animated.stagger(70, [
+          Animated.spring(completionTitleAnim, {
+            toValue: 1,
+            friction: 8,
+            tension: 55,
+            useNativeDriver: true,
+          }),
+          Animated.spring(completionSubAnim, {
+            toValue: 1,
+            friction: 8,
+            tension: 55,
+            useNativeDriver: true,
+          }),
+          Animated.spring(completionBtnAnims, {
+            toValue: 1,
+            friction: 8,
+            tension: 55,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      }
+    } catch (error) {
+      console.error('Unable to save check-in:', error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleExit = () => {
     if (transitionLocked.current) return;
-    if (currentStep > 1 && currentStep < 5) { animateStepTransition(currentStep - 1, 'backward'); return; }
-    if (isInitial) { navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] }); } 
-    else { navigation.goBack(); }
+    if (currentStep > 1 && currentStep < 5) {
+      animateStepTransition(currentStep - 1, 'backward');
+      return;
+    }
+    if (isInitial) {
+      navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
+    } else {
+      navigation.goBack();
+    }
   };
 
   const handleTrendNavigation = () => {
     if (isInitial) {
-      navigation.reset({ index: 0, routes: [{ name: 'MainTabs', state: { routes: [{ name: 'Trend' }], index: 0 } }] });
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'MainTabs', params: { screen: 'Trend' } }],
+      });
     } else {
       navigation.navigate('MainTabs', { screen: 'Trend' });
     }
@@ -347,114 +697,272 @@ export default function CheckInScreen({ navigation, route }: any) {
 
   const handleBreatheNavigation = () => {
     if (isInitial) {
-      navigation.reset({ index: 0, routes: [{ name: 'MainTabs', state: { routes: [{ name: 'Breathe' }], index: 0 } }] });
+      navigation.reset({
+        index: 1,
+        routes: [{ name: 'MainTabs' }, { name: 'Breathe' }],
+      });
     } else {
       navigation.navigate('Breathe');
     }
   };
 
-  const renderGrid = (data: typeof ACTIVITIES | typeof FEELINGS, selected: string[], setSelected: React.Dispatch<React.SetStateAction<string[]>>) => (
-    <ScrollView contentContainerStyle={styles.gridContainer} showsVerticalScrollIndicator={false}>
-      {data.map((item, index) => {
-        const active = selected.includes(item.id);
-        const animScale = gridItemAnims[index].interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
-        const animOpacity = gridItemAnims[index];
-
-        return (
-          <Animated.View key={item.id} style={[styles.gridItemWrapper, { opacity: animOpacity, transform: [{ scale: animScale }] }]}>
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => toggleSelection(item.id, selected, setSelected)}
-              style={[
-                styles.gridItem,
-                { backgroundColor: active ? COLORS.surfaceElevated : COLORS.surfaceCard, borderColor: active ? COLORS.accentElectricBlue : COLORS.border },
-              ]}
-            >
-              <View style={[styles.glassIconWrap, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.03)', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
-                 <Feather name={item.icon as any} size={22} color={active ? COLORS.textPrimary : COLORS.textSecondary} />
-              </View>
-              <Text style={[styles.gridLabel, { color: active ? COLORS.textPrimary : COLORS.textSecondary }]}>{item.label}</Text>
-              
-              {active && <View style={[styles.selectedIndicator, { backgroundColor: COLORS.accentElectricBlue }]} />}
-            </TouchableOpacity>
-          </Animated.View>
-        );
-      })}
-    </ScrollView>
-  );
-
-  const getEntranceStyle = (animation: Animated.Value, translateY = 25) => ({
+  const getEntranceStyle = (animation: Animated.Value, translateY = 12) => ({
     opacity: animation.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
-    transform: [{ translateY: animation.interpolate({ inputRange: [0, 1], outputRange: [translateY, 0], extrapolate: 'clamp' }) }],
+    transform: [
+      {
+        translateY: animation.interpolate({
+          inputRange: [0, 1],
+          outputRange: [translateY, 0],
+          extrapolate: 'clamp',
+        }),
+      },
+    ],
   });
 
-  const getBouncyStyle = (animation: Animated.Value, translateY = 40) => ({
+  const getBouncyStyle = (animation: Animated.Value, translateY = 24) => ({
     opacity: animation.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
-    transform: [{ translateY: animation.interpolate({ inputRange: [0, 1], outputRange: [translateY, 0] }) }]
+    transform: [
+      {
+        translateY: animation.interpolate({
+          inputRange: [0, 1],
+          outputRange: [translateY, 0],
+        }),
+      },
+    ],
   });
 
   const moodColor = MOODS[currentMoodIndex]?.color || MOODS[2].color;
+  const topOffset = Math.max(insets.top + 10, 22);
+  const bottomOffset = Math.max(insets.bottom + 12, 20);
+  const ctaGradient = isDark
+    ? ([COLORS.accentElectricBlue, COLORS.accentElectricBlue] as const)
+    : COLORS.breathingGradient;
+
+  const renderGrid = (
+    data: readonly { id: string; label: string; icon: string }[],
+    selected: string[],
+    setSelected: React.Dispatch<React.SetStateAction<string[]>>
+  ) => (
+    <ScrollView
+      style={styles.gridScrollView}
+      contentContainerStyle={styles.gridContainer}
+      showsVerticalScrollIndicator={false}
+    >
+      {data.map((item, index) => (
+        <SelectableGridTile
+          key={item.id}
+          item={item}
+          index={index}
+          active={selected.includes(item.id)}
+          onToggle={(id) => toggleSelection(id, setSelected)}
+          entryAnim={gridItemAnims[index]}
+          reduceMotion={reduceMotion}
+          COLORS={COLORS}
+          CARD_SHADOW={CARD_SHADOW}
+          isDark={isDark}
+        />
+      ))}
+    </ScrollView>
+  );
 
   return (
-    <Animated.View style={[styles.container, { backgroundColor: COLORS.backgroundPrimary, transform: [{ translateX: screenSlideAnim }] }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={COLORS.backgroundPrimary} />
+    <Animated.View
+      style={[
+        styles.container,
+        { backgroundColor: COLORS.backgroundPrimary, transform: [{ translateX: screenSlideAnim }] },
+      ]}
+    >
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
-      <LinearGradient colors={[COLORS.backgroundPrimary, COLORS.backgroundSecondary, COLORS.backgroundPrimary]} style={StyleSheet.absoluteFill} />
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: moodOverlay, opacity: isDark ? 0.13 : 0.18 }]} />
+      <LinearGradient colors={COLORS.backgroundGradient} style={StyleSheet.absoluteFill} />
+      <AmbientBackground />
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: moodOverlay, opacity: isDark ? 0.11 : 0.08 },
+        ]}
+      />
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        
-        <Animated.View style={[styles.headerAbsolute, getEntranceStyle(entryBack, 15)]}>
-          <TouchableOpacity onPress={handleExit} style={[styles.backBtn, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }]}>
-            <Text style={[styles.backIcon, { color: COLORS.textPrimary }]}>{currentStep === 5 ? '✕' : '←'}</Text>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.flexFull}
+      >
+        <Animated.View
+          style={[styles.headerBar, { paddingTop: topOffset }, getEntranceStyle(entryBack, 8)]}
+        >
+          <TouchableOpacity
+            onPress={handleExit}
+            activeOpacity={0.75}
+            style={[
+              styles.backBtn,
+              CARD_SHADOW,
+              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              currentStep === 5
+                ? 'Close check-in'
+                : currentStep > 1
+                  ? 'Go to previous step'
+                  : 'Cancel check-in'
+            }
+          >
+            <Feather
+              name={currentStep === 5 ? 'x' : 'arrow-left'}
+              size={20}
+              color={COLORS.textPrimary}
+            />
           </TouchableOpacity>
+
+          {currentStep < 5 ? (
+            <View style={styles.stepProgressRow} accessibilityLabel={'Step ' + currentStep + ' of 4'}>
+              {[1, 2, 3, 4].map((step) => (
+                <View
+                  key={step}
+                  style={[
+                    styles.stepSegment,
+                    {
+                      backgroundColor:
+                        step <= currentStep
+                          ? COLORS.primaryAccent
+                          : isDark
+                            ? COLORS.border
+                            : 'rgba(8, 126, 245, 0.16)',
+                    },
+                  ]}
+                />
+              ))}
+            </View>
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
+
+          <View style={styles.headerSpacer} />
         </Animated.View>
 
         <View style={styles.mainWrapper}>
-          
-          <View style={styles.greetingSlot}>
-            {currentStep === 1 && (
-              <Animated.View style={[styles.headerTitleContainer, getEntranceStyle(entryGreeting, 15), { opacity: Animated.multiply(entryGreeting, stepOpacity) }]}>
-                <Text style={[styles.greetingText, { color: COLORS.textSecondary }]}>Hey, {nickname}.</Text>
-                <Text style={[styles.headerTitle, { color: COLORS.textPrimary }]}>How are you feeling?</Text>
+          {currentStep === 1 && (
+            <View style={styles.greetingSlot}>
+              <Animated.View
+                style={[
+                  styles.headerTitleContainer,
+                  getEntranceStyle(entryGreeting, 10),
+                  { opacity: Animated.multiply(entryGreeting, stepOpacity) },
+                ]}
+              >
+                <Text
+                  style={[styles.greetingText, { color: COLORS.textSecondary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Hey, {nickname}.
+                </Text>
+                <Text
+                  style={[styles.headerTitle, { color: COLORS.textPrimary }]}
+                  accessibilityRole="header"
+                  maxFontSizeMultiplier={1.25}
+                >
+                  How are you feeling?
+                </Text>
               </Animated.View>
-            )}
-          </View>
+            </View>
+          )}
 
           {currentStep !== 5 && (
-            <Animated.View style={getEntranceStyle(entryFace, 25)}>
-              <Animated.View style={[styles.faceContainerShared, { transform: [{ scale: faceScale }, { translateY: Animated.add(faceTranslateY, faceFloat) }] }]}>
+            <Animated.View style={getEntranceStyle(entryFace, 12)}>
+              <Animated.View
+                style={[
+                  currentStep === 1 ? styles.faceContainerStep1 : styles.faceContainerCompact,
+                  {
+                    transform: [
+                      { scale: faceScale },
+                      { translateY: Animated.add(faceTranslateY, faceFloat) },
+                    ],
+                  },
+                ]}
+              >
                 <View style={styles.eyesRow}>
                   <Animated.View style={{ transform: [{ scaleY: faceBlink }] }}>
-                    <Animated.View style={[styles.eye, { height: 62, width: 62, borderRadius: 31, backgroundColor: COLORS.textPrimary, transform: [{ scaleX: eyeScaleX }, { scaleY: eyeScaleY }] }]} />
+                    <Animated.View
+                      style={[
+                        styles.eye,
+                        {
+                          backgroundColor: COLORS.textPrimary,
+                          transform: [{ scaleX: eyeScaleX }, { scaleY: eyeScaleY }],
+                        },
+                      ]}
+                    />
                   </Animated.View>
                   <Animated.View style={{ transform: [{ scaleY: faceBlink }] }}>
-                    <Animated.View style={[styles.eye, { height: 62, width: 62, borderRadius: 31, backgroundColor: COLORS.textPrimary, transform: [{ scaleX: eyeScaleX }, { scaleY: eyeScaleY }] }]} />
+                    <Animated.View
+                      style={[
+                        styles.eye,
+                        {
+                          backgroundColor: COLORS.textPrimary,
+                          transform: [{ scaleX: eyeScaleX }, { scaleY: eyeScaleY }],
+                        },
+                      ]}
+                    />
                   </Animated.View>
                 </View>
-                <Animated.View style={[styles.mouth, { borderColor: COLORS.textPrimary, transform: [{ scaleY: mouthScale }] }]} />
+                <Animated.View
+                  style={[
+                    styles.mouth,
+                    { borderColor: COLORS.textPrimary, transform: [{ scaleY: mouthScale }] },
+                  ]}
+                />
               </Animated.View>
             </Animated.View>
           )}
 
           {currentStep < 5 && (
-            <Animated.View style={[{ flex: 1, width: '100%' }, getEntranceStyle(entryContent, 25)]}>
-              <Animated.View style={[styles.stepArea, { opacity: stepOpacity, transform: [{ translateX: stepTranslateX }] }]}>
-                
+            <Animated.View style={[styles.flexFull, getEntranceStyle(entryContent, 14)]}>
+              <Animated.View
+                style={[
+                  styles.stepArea,
+                  { opacity: stepOpacity, transform: [{ translateX: stepTranslateX }] },
+                ]}
+              >
                 {currentStep === 1 && (
-                  <View style={styles.stepContent}>
+                  <View style={styles.stepContentMood}>
                     <View style={styles.textContainer}>
-                      <Text style={[styles.massiveText, { color: isDark ? MOODS[currentMoodIndex].color : COLORS.textPrimary }]}>{MOODS[currentMoodIndex].label}</Text>
+                      <Text
+                        style={[
+                          styles.massiveText,
+                          {
+                            color: isDark ? MOODS[currentMoodIndex].color : COLORS.textPrimary,
+                          },
+                        ]}
+                        accessibilityLiveRegion="polite"
+                        maxFontSizeMultiplier={1.2}
+                      >
+                        {MOODS[currentMoodIndex].label}
+                      </Text>
                     </View>
 
                     <View style={styles.sliderWrapper}>
                       <View style={[styles.trackContainer, { width: sliderWidth }]}>
-                        <View style={[styles.sliderTrack, { backgroundColor: COLORS.border }]} />
+                        <View
+                          style={[
+                            styles.sliderTrack,
+                            {
+                              backgroundColor: isDark
+                                ? COLORS.border
+                                : 'rgba(8, 126, 245, 0.16)',
+                            },
+                          ]}
+                        />
 
                         {MOODS.map((mood, index) => {
                           const position = index * (sliderWidth / 4);
                           return (
-                            <TouchableOpacity key={mood.label} style={[styles.trackDotHitbox, { left: position - 15 }]} onPress={() => moveSliderTo(position)}>
+                            <TouchableOpacity
+                              key={mood.label}
+                              style={[styles.trackDotHitbox, { left: position - 22 }]}
+                              onPress={() => moveSliderTo(position)}
+                              accessibilityRole="button"
+                              accessibilityLabel={'Set mood to ' + mood.label}
+                            >
                               <View style={[styles.trackDot, { backgroundColor: mood.color }]} />
                             </TouchableOpacity>
                           );
@@ -462,13 +970,31 @@ export default function CheckInScreen({ navigation, route }: any) {
 
                         <Animated.View
                           {...panResponder.panHandlers}
-                          style={[styles.sliderThumb, { backgroundColor: moodOverlay, borderColor: COLORS.backgroundSecondary, shadowColor: moodColor, transform: [{ translateX: sliderAnim }] }]}
+                          style={[
+                            styles.sliderThumb,
+                            {
+                              backgroundColor: moodOverlay,
+                              borderColor: COLORS.surfaceCard,
+                              shadowColor: moodColor,
+                              transform: [{ translateX: sliderAnim }],
+                            },
+                          ]}
                         />
                       </View>
-                      
-                      <View style={styles.sliderLabels}>
-                        <Text style={{ color: COLORS.textMuted, fontSize: 13, fontFamily: 'Manrope_600SemiBold' }}>Not good</Text>
-                        <Text style={{ color: COLORS.textMuted, fontSize: 13, fontFamily: 'Manrope_600SemiBold' }}>Very good</Text>
+
+                      <View style={[styles.sliderLabels, { width: sliderWidth }]}>
+                        <Text
+                          style={[styles.sliderEdgeLabel, { color: COLORS.textSecondary }]}
+                          maxFontSizeMultiplier={1.2}
+                        >
+                          Not good
+                        </Text>
+                        <Text
+                          style={[styles.sliderEdgeLabel, { color: COLORS.textSecondary }]}
+                          maxFontSizeMultiplier={1.2}
+                        >
+                          Very good
+                        </Text>
                       </View>
                     </View>
                   </View>
@@ -476,68 +1002,259 @@ export default function CheckInScreen({ navigation, route }: any) {
 
                 {currentStep === 2 && (
                   <View style={styles.stepContentGrid}>
-                    <Text style={[styles.stepTitle, { color: COLORS.textPrimary }]}>What's making your day like this?</Text>
-                    <Text style={[styles.stepSubtitle, { color: COLORS.accentElectricBlue }]}>SELECT UP TO 10 ACTIVITIES</Text>
+                    <Text
+                      style={[styles.stepTitle, { color: COLORS.textPrimary }]}
+                      maxFontSizeMultiplier={1.25}
+                    >
+                      What's shaping your day?
+                    </Text>
+                    <Text
+                      style={[styles.stepSubtitle, { color: COLORS.primaryAccent }]}
+                      maxFontSizeMultiplier={1.2}
+                    >
+                      SELECT UP TO 10 ACTIVITIES ({selectedActivities.length}/10)
+                    </Text>
                     {renderGrid(ACTIVITIES, selectedActivities, setSelectedActivities)}
                   </View>
                 )}
 
                 {currentStep === 3 && (
                   <View style={styles.stepContentGrid}>
-                    <Text style={[styles.stepTitle, { color: COLORS.textPrimary }]}>And how are you feeling about this?</Text>
-                    <Text style={[styles.stepSubtitle, { color: COLORS.accentElectricBlue }]}>SELECT UP TO 10 FEELINGS</Text>
+                    <Text
+                      style={[styles.stepTitle, { color: COLORS.textPrimary }]}
+                      maxFontSizeMultiplier={1.25}
+                    >
+                      How are you feeling about it?
+                    </Text>
+                    <Text
+                      style={[styles.stepSubtitle, { color: COLORS.primaryAccent }]}
+                      maxFontSizeMultiplier={1.2}
+                    >
+                      SELECT UP TO 10 FEELINGS ({selectedFeelings.length}/10)
+                    </Text>
                     {renderGrid(FEELINGS, selectedFeelings, setSelectedFeelings)}
                   </View>
                 )}
 
                 {currentStep === 4 && (
-                  <ScrollView style={styles.stepContentNotes} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 130 }}>
-                    <Text style={[styles.stepTitle, { color: COLORS.textPrimary }]}>Anything you'd like to share?</Text>
-                    <Text style={[styles.stepSubtitle, { color: COLORS.accentElectricBlue }]}>YOUR PRIVATE SPACE</Text>
+                  <ScrollView
+                    style={styles.stepContentNotes}
+                    keyboardShouldPersistTaps="handled"
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={{ paddingBottom: 24 }}
+                  >
+                    <Text
+                      style={[styles.stepTitle, { color: COLORS.textPrimary }]}
+                      maxFontSizeMultiplier={1.25}
+                    >
+                      Anything you'd like to share?
+                    </Text>
+                    <Text
+                      style={[styles.stepSubtitle, { color: COLORS.primaryAccent }]}
+                      maxFontSizeMultiplier={1.2}
+                    >
+                      YOUR PRIVATE LOCAL JOURNAL
+                    </Text>
 
-                    <View style={styles.summaryChips}>
-                      {[...selectedActivities, ...selectedFeelings].map(item => (
-                        <View key={item} style={[styles.chip, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }]}>
-                          <Text style={{ color: COLORS.textSecondary, fontSize: 12 }}>{item}</Text>
-                        </View>
-                      ))}
-                    </View>
+                    {(selectedActivities.length > 0 || selectedFeelings.length > 0) && (
+                      <View style={styles.summaryChips}>
+                        {[...selectedActivities, ...selectedFeelings].map((item) => (
+                          <View
+                            key={item}
+                            style={[
+                              styles.chip,
+                              {
+                                backgroundColor: isDark
+                                  ? COLORS.surfaceCard
+                                  : COLORS.accentSoft,
+                                borderColor: isDark
+                                  ? COLORS.border
+                                  : 'transparent',
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.chipText,
+                                {
+                                  color: isDark
+                                    ? COLORS.textSecondary
+                                    : COLORS.primaryAccent,
+                                },
+                              ]}
+                            >
+                              {item}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
 
-                    <TextInput style={[styles.titleInput, { color: COLORS.textPrimary, borderBottomColor: COLORS.border }]} placeholder="Give your day a title..." placeholderTextColor={COLORS.textMuted} value={title} onChangeText={setTitle} selectionColor={COLORS.accentElectricBlue} />
-                    <TextInput style={[styles.noteInput, { color: COLORS.textPrimary, backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }]} placeholder="Write whatever is on your mind..." placeholderTextColor={COLORS.textMuted} value={note} onChangeText={setNote} multiline textAlignVertical="top" selectionColor={COLORS.accentElectricBlue} />
+                    <TextInput
+                      style={[
+                        styles.titleInput,
+                        { color: COLORS.textPrimary, borderBottomColor: COLORS.border },
+                      ]}
+                      placeholder="Give your day a title (optional)..."
+                      placeholderTextColor={COLORS.textMuted}
+                      value={title}
+                      onChangeText={setTitle}
+                      selectionColor={COLORS.primaryAccent}
+                      accessibilityLabel="Reflection title"
+                    />
+                    <TextInput
+                      style={[
+                        styles.noteInput,
+                        CARD_SHADOW,
+                        {
+                          color: COLORS.textPrimary,
+                          backgroundColor: COLORS.surfaceCard,
+                          borderColor: COLORS.border,
+                        },
+                      ]}
+                      placeholder="Write whatever is on your mind..."
+                      placeholderTextColor={COLORS.textMuted}
+                      value={note}
+                      onChangeText={setNote}
+                      multiline
+                      textAlignVertical="top"
+                      selectionColor={COLORS.primaryAccent}
+                      accessibilityLabel="Reflection note"
+                    />
                   </ScrollView>
                 )}
-
               </Animated.View>
             </Animated.View>
           )}
 
           {currentStep < 5 && (
-            <Animated.View style={[styles.bottomBar, getEntranceStyle(entryBottom, 25)]}>
-              <TouchableOpacity activeOpacity={0.8} disabled={isSaving} style={[styles.continueBtnBig, { backgroundColor: COLORS.accentElectricBlue }]} onPress={currentStep === 4 ? saveCheckIn : nextStep}>
-                <Text style={[styles.continueBtnBigText, { color: '#FFFFFF' }]}>{isSaving ? 'SAVING...' : currentStep === 4 ? 'COMPLETE CHECK-IN' : 'CONTINUE'}</Text>
-                {!isSaving && <Text style={styles.buttonArrow}>→</Text>}
+            <Animated.View
+              style={[
+                styles.bottomBar,
+                { paddingBottom: bottomOffset },
+                getEntranceStyle(entryBottom, 12),
+              ]}
+            >
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={isSaving}
+                style={styles.fullWidthBtn}
+                onPress={currentStep === 4 ? saveCheckIn : nextStep}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  currentStep === 4 ? 'Complete and save check-in' : 'Continue to next step'
+                }
+              >
+                <LinearGradient
+                  colors={ctaGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.continueBtnBig, styles.ctaShadow]}
+                >
+                  <Text style={styles.continueBtnBigText} maxFontSizeMultiplier={1.2}>
+                    {isSaving
+                      ? 'SAVING...'
+                      : currentStep === 4
+                        ? 'COMPLETE CHECK-IN'
+                        : 'CONTINUE'}
+                  </Text>
+                  {!isSaving && (
+                    <Feather
+                      name="arrow-right"
+                      size={18}
+                      color="#FFFFFF"
+                      style={styles.buttonArrow}
+                    />
+                  )}
+                </LinearGradient>
               </TouchableOpacity>
             </Animated.View>
           )}
 
           {currentStep === 5 && (
-            <Animated.View style={[styles.thankYouAreaRef, { opacity: completionOpacity }]}>
-              <Animated.Text style={[styles.thankYouTitleRef, { color: COLORS.textPrimary }, getBouncyStyle(completionTitleAnim, 30)]}>
-                Thank you for your feedback!
-              </Animated.Text>
+            <Animated.View
+              style={[
+                styles.thankYouArea,
+                { opacity: completionOpacity, paddingBottom: bottomOffset + 12 },
+              ]}
+            >
+              <View style={styles.thankYouCenter}>
+                <View
+                  style={[
+                    styles.completionBadge,
+                    CARD_SHADOW,
+                    {
+                      backgroundColor: isDark ? COLORS.accentSoft : COLORS.surfaceCard,
+                      borderColor: COLORS.accentSoftBorder,
+                    },
+                  ]}
+                >
+                  <Feather name="check" size={32} color={COLORS.primaryAccent} />
+                </View>
 
-              <Animated.Text style={[styles.thankYouSubtitleRef, { color: COLORS.textSecondary }, getBouncyStyle(completionSubAnim, 30)]}>
-                We're saving your check-in. Explore your mood patterns or take a moment to breathe.
-              </Animated.Text>
+                <Animated.Text
+                  style={[
+                    styles.thankYouTitle,
+                    { color: COLORS.textPrimary },
+                    getBouncyStyle(completionTitleAnim, 20),
+                  ]}
+                  accessibilityRole="header"
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Check-in saved!
+                </Animated.Text>
 
-              <Animated.View style={[styles.thankYouActionsRef, getBouncyStyle(completionBtnAnims, 50)]}>
-                <TouchableOpacity style={[styles.actionPillDarkRef, { backgroundColor: COLORS.accentElectricBlue }]} onPress={handleTrendNavigation}>
-                  <Text style={styles.actionPillTextWhiteRef}>See Trend Chart</Text>
+                <Animated.Text
+                  style={[
+                    styles.thankYouSubtitle,
+                    { color: COLORS.textSecondary },
+                    getBouncyStyle(completionSubAnim, 20),
+                  ]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Your reflection is stored privately on this device. Explore your mood trends or take a short breathing reset.
+                </Animated.Text>
+              </View>
+
+              <Animated.View
+                style={[styles.thankYouActions, getBouncyStyle(completionBtnAnims, 30)]}
+              >
+                <TouchableOpacity
+                  style={styles.fullWidthBtn}
+                  onPress={handleTrendNavigation}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="See Trend Chart"
+                >
+                  <LinearGradient
+                    colors={ctaGradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[styles.actionPillPrimary, styles.ctaShadow]}
+                  >
+                    <Text style={styles.actionPillPrimaryText} maxFontSizeMultiplier={1.2}>
+                      See Trend Chart
+                    </Text>
+                  </LinearGradient>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={[styles.actionPillLightRef, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }]} onPress={handleBreatheNavigation}>
-                  <Text style={[styles.actionPillTextWhiteRef, { color: COLORS.textPrimary }]}>Breathing Exercise</Text>
+                <TouchableOpacity
+                  style={[
+                    styles.actionPillSecondary,
+                    CARD_SHADOW,
+                    { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                  ]}
+                  onPress={handleBreatheNavigation}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Start Breathing Exercise"
+                >
+                  <Text
+                    style={[styles.actionPillSecondaryText, { color: COLORS.textPrimary }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    Breathing Exercise
+                  </Text>
                 </TouchableOpacity>
               </Animated.View>
             </Animated.View>
@@ -545,94 +1262,333 @@ export default function CheckInScreen({ navigation, route }: any) {
         </View>
       </KeyboardAvoidingView>
 
-      <Modal visible={showCounselorModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }]}>
-            <Text style={[styles.modalTitle, { color: COLORS.textPrimary }]}>We're here for you 💙</Text>
-            <Text style={[styles.modalText, { color: COLORS.textSecondary }]}>We noticed you've been feeling down over your past few check-ins. Engineering can be overwhelming, but you don't have to carry it alone. Consider reaching out to a campus counselor.</Text>
-            <TouchableOpacity style={[styles.modalPrimaryBtn, { backgroundColor: COLORS.accentElectricBlue }]} onPress={() => { setShowCounselorModal(false); navigation.navigate('Breathe'); }}>
-              <Text style={styles.modalPrimaryBtnText}>Do a Breathing Exercise</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.modalDismissBtn} onPress={() => setShowCounselorModal(false)}>
-              <Text style={[styles.modalDismissText, { color: COLORS.textMuted }]}>Maybe Later</Text>
-            </TouchableOpacity>
+      <SpringModal
+        visible={showCounselorModal}
+        onClose={() => setShowCounselorModal(false)}
+      >
+        <View style={styles.modalCenter}>
+          <View style={[styles.modalIconWrap, { backgroundColor: COLORS.accentSoft }]}>
+            <Feather name="heart" size={24} color={COLORS.primaryAccent} />
           </View>
+          <Text
+            style={[styles.modalTitle, { color: COLORS.textPrimary }]}
+            maxFontSizeMultiplier={1.25}
+          >
+            We're here for you
+          </Text>
+          <Text
+            style={[styles.modalText, { color: COLORS.textSecondary }]}
+            maxFontSizeMultiplier={1.25}
+          >
+            Your last 3 check-ins have been low. Engineering coursework can feel heavy, and you don't have to carry it alone. Consider taking a breathing break or speaking with a campus counselor.
+          </Text>
+          <TouchableOpacity
+            style={styles.fullWidthBtn}
+            onPress={() => {
+              setShowCounselorModal(false);
+              handleBreatheNavigation();
+            }}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Do a Breathing Exercise"
+          >
+            <LinearGradient
+              colors={ctaGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.modalPrimaryBtn}
+            >
+              <Text style={styles.modalPrimaryBtnText} maxFontSizeMultiplier={1.2}>
+                Do a Breathing Exercise
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.modalDismissBtn}
+            onPress={() => setShowCounselorModal(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss support suggestion"
+          >
+            <Text
+              style={[styles.modalDismissText, { color: COLORS.textSecondary }]}
+              maxFontSizeMultiplier={1.2}
+            >
+              Maybe Later
+            </Text>
+          </TouchableOpacity>
         </View>
-      </Modal>
+      </SpringModal>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  // Increased top position slightly for clearing absolute notch / status bar safely
-  headerAbsolute: { position: 'absolute', top: Platform.OS === 'ios' ? 60 : 50, left: 20, zIndex: 10 },
-  backBtn: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
-  backIcon: { fontSize: 22, fontWeight: '600' },
-  
-  // Heavily increased padding top to safely clear the absolute back button and push title into safe area
-  mainWrapper: { flex: 1, paddingTop: Platform.OS === 'ios' ? 120 : 105 },
-  greetingSlot: { minHeight: 70, justifyContent: 'center', paddingHorizontal: 20 },
+  flexFull: { flex: 1, width: '100%' },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.md + 4,
+    paddingBottom: 6,
+    zIndex: 10,
+  },
+  backBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  stepProgressRow: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 6,
+    marginHorizontal: 20,
+    maxWidth: 180,
+  },
+  stepSegment: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+  },
+  headerSpacer: { width: 44 },
+  mainWrapper: { flex: 1 },
+  greetingSlot: {
+    minHeight: 58,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
   headerTitleContainer: { width: '100%', alignItems: 'center' },
-  greetingText: { fontSize: 16, fontFamily: 'Manrope_600SemiBold', marginBottom: 6 },
-  headerTitle: { fontSize: 28, fontFamily: 'Manrope_800ExtraBold', textAlign: 'center' },
-  
-  // Increased top margin to separate the face from the greeting title
-  faceContainerShared: { alignItems: 'center', height: 128, justifyContent: 'center', zIndex: 2, marginTop: 15 },
-  eyesRow: { flexDirection: 'row', gap: 32, alignItems: 'center', marginBottom: 16 },
-  eye: {},
-  mouth: { width: 72, height: 35, borderBottomWidth: 9, borderLeftWidth: 9, borderRightWidth: 9, borderBottomLeftRadius: 38, borderBottomRightRadius: 38 },
-  
+  greetingText: { fontSize: 15, fontFamily: 'Manrope_600SemiBold', marginBottom: 2 },
+  headerTitle: { fontSize: 25, fontFamily: 'Manrope_800ExtraBold', textAlign: 'center' },
+  faceContainerStep1: {
+    alignItems: 'center',
+    height: 112,
+    justifyContent: 'center',
+    zIndex: 2,
+    marginTop: 4,
+  },
+  faceContainerCompact: {
+    alignItems: 'center',
+    height: 74,
+    justifyContent: 'center',
+    zIndex: 2,
+    marginTop: 0,
+  },
+  eyesRow: { flexDirection: 'row', gap: 28, alignItems: 'center', marginBottom: 10 },
+  eye: { height: 54, width: 54, borderRadius: 27 },
+  mouth: {
+    width: 64,
+    height: 30,
+    borderBottomWidth: 7,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderBottomLeftRadius: 34,
+    borderBottomRightRadius: 34,
+  },
   stepArea: { flex: 1, width: '100%' },
-  
-  // Re-architected Step 1 content to perfectly center in the available space vertically between face and bottom bar
-  stepContent: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 60 },
-  textContainer: { justifyContent: 'center', alignItems: 'center', width: '100%', marginBottom: 35 },
-  massiveText: { fontSize: 40, fontFamily: 'Manrope_800ExtraBold', letterSpacing: 2 },
-  sliderWrapper: { alignItems: 'center', height: 55, justifyContent: 'center', width: '100%' },
-  trackContainer: { height: 44, justifyContent: 'center' },
+  stepContentMood: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 16 },
+  textContainer: { justifyContent: 'center', alignItems: 'center', width: '100%', marginBottom: 28 },
+  massiveText: { fontSize: 34, fontFamily: 'Manrope_800ExtraBold', letterSpacing: 1.5 },
+  sliderWrapper: { alignItems: 'center', justifyContent: 'center', width: '100%' },
+  trackContainer: { height: 48, justifyContent: 'center' },
   sliderTrack: { width: '100%', height: 4, borderRadius: 4, position: 'absolute' },
-  trackDotHitbox: { position: 'absolute', top: 0, width: 30, height: 44, justifyContent: 'center', alignItems: 'center' },
+  trackDotHitbox: {
+    position: 'absolute',
+    top: 2,
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   trackDot: { width: 9, height: 9, borderRadius: 5 },
-  sliderThumb: { width: 36, height: 36, borderRadius: 18, position: 'absolute', left: -18, borderWidth: 3, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 9, elevation: 7 },
-  sliderLabels: { width: SLIDER_WIDTH, flexDirection: 'row', justifyContent: 'space-between', marginTop: 15 },
-  
-  stepContentGrid: { flex: 1, paddingHorizontal: 20, paddingTop: 10 },
-  stepTitle: { fontSize: 21, fontFamily: 'Manrope_700Bold', textAlign: 'center', marginBottom: 7 },
-  stepSubtitle: { fontSize: 10, fontFamily: 'Manrope_800ExtraBold', textAlign: 'center', letterSpacing: 1.5, marginBottom: 15 },
-  
-  gridContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingBottom: 120 },
-  gridItemWrapper: { width: '30.5%', aspectRatio: 0.9, marginBottom: 15 },
-  gridItem: { flex: 1, borderRadius: 19, justifyContent: 'center', alignItems: 'center', borderWidth: 1, overflow: 'hidden' },
-  glassIconWrap: { width: 44, height: 44, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginBottom: 10, borderWidth: 1 },
-  gridLabel: { fontSize: 12, fontFamily: 'Manrope_600SemiBold' },
-  selectedIndicator: { position: 'absolute', width: 6, height: 6, borderRadius: 3, top: 9, right: 9 },
-  
-  stepContentNotes: { flex: 1, paddingHorizontal: 25, paddingTop: 10 },
-  summaryChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 18 },
-  chip: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: RADIUS.pill, borderWidth: 1 },
-  titleInput: { fontSize: 22, fontFamily: 'Manrope_800ExtraBold', marginBottom: 18, paddingVertical: 12, borderBottomWidth: 1 },
-  noteInput: { fontSize: 15, fontFamily: 'Manrope_500Medium', minHeight: 150, padding: 16, borderRadius: 18, borderWidth: 1, lineHeight: 23 },
-  
-  bottomBar: { position: 'absolute', bottom: Platform.OS === 'ios' ? 40 : 25, width: '100%', paddingHorizontal: 25, alignItems: 'center' },
-  continueBtnBig: { width: '100%', paddingVertical: 18, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', ...SHADOWS.subtle },
-  continueBtnBigText: { fontSize: 14, fontFamily: 'Manrope_800ExtraBold', letterSpacing: 1 },
-  buttonArrow: { color: '#FFFFFF', fontSize: 19, position: 'absolute', right: 24 },
-  
-  thankYouAreaRef: { flex: 1, alignItems: 'center', paddingHorizontal: 35, justifyContent: 'flex-start', paddingTop: 60 },
-  thankYouTitleRef: { fontSize: 26, fontFamily: 'Manrope_800ExtraBold', textAlign: 'center', marginBottom: 16, lineHeight: 34 },
-  thankYouSubtitleRef: { fontSize: 14, textAlign: 'center', marginBottom: 45, lineHeight: 22, fontFamily: 'Manrope_500Medium', paddingHorizontal: 10 },
-  thankYouActionsRef: { width: '100%', gap: 16, position: 'absolute', bottom: 50, paddingHorizontal: 20 },
-  actionPillDarkRef: { width: '100%', paddingVertical: 18, borderRadius: RADIUS.pill, alignItems: 'center', ...SHADOWS.subtle },
-  actionPillLightRef: { width: '100%', paddingVertical: 18, borderRadius: RADIUS.pill, alignItems: 'center', borderWidth: 1 },
-  actionPillTextWhiteRef: { color: '#FFFFFF', fontSize: 15, fontFamily: 'Manrope_700Bold' },
-  
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 25 },
-  modalContent: { width: '100%', padding: 25, borderRadius: 24, borderWidth: 1, alignItems: 'center', ...SHADOWS.subtle },
-  modalTitle: { fontSize: 22, fontFamily: 'Manrope_800ExtraBold', marginBottom: 12, textAlign: 'center' },
-  modalText: { fontSize: 14, fontFamily: 'Manrope_500Medium', textAlign: 'center', lineHeight: 22, marginBottom: 24 },
-  modalPrimaryBtn: { width: '100%', paddingVertical: 16, borderRadius: RADIUS.pill, alignItems: 'center', marginBottom: 12 },
+  sliderThumb: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    position: 'absolute',
+    left: -18,
+    borderWidth: 3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  sliderLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
+  sliderEdgeLabel: { fontSize: 12, fontFamily: 'Manrope_600SemiBold' },
+  stepContentGrid: { flex: 1, paddingHorizontal: 18, paddingTop: 2 },
+  stepTitle: { fontSize: 19, fontFamily: 'Manrope_700Bold', textAlign: 'center', marginBottom: 4 },
+  stepSubtitle: {
+    fontSize: 10,
+    fontFamily: 'Manrope_800ExtraBold',
+    textAlign: 'center',
+    letterSpacing: 1.4,
+    marginBottom: 10,
+  },
+  gridScrollView: { flex: 1 },
+  gridContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    paddingBottom: 12,
+  },
+  gridItemWrapper: { width: '31.8%', height: 84, marginBottom: 8 },
+  gridItem: {
+    flex: 1,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
+  iconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 5,
+    borderWidth: 1,
+  },
+  gridLabel: { fontSize: 11, fontFamily: 'Manrope_600SemiBold', textAlign: 'center' },
+  selectedIndicator: { position: 'absolute', width: 7, height: 7, borderRadius: 3.5, top: 7, right: 7 },
+  stepContentNotes: { flex: 1, paddingHorizontal: 22, paddingTop: 4 },
+  summaryChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 12 },
+  chip: { paddingVertical: 6, paddingHorizontal: 11, borderRadius: RADIUS.pill, borderWidth: 1 },
+  chipText: { fontSize: 12, fontFamily: 'Manrope_600SemiBold' },
+  titleInput: {
+    fontSize: 15,
+    fontFamily: 'Manrope_700Bold',
+    marginBottom: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  noteInput: {
+    fontSize: 14.5,
+    fontFamily: 'Manrope_500Medium',
+    minHeight: 132,
+    padding: 15,
+    borderRadius: 18,
+    borderWidth: 1,
+    lineHeight: 21,
+  },
+  bottomBar: {
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    alignItems: 'center',
+  },
+  fullWidthBtn: { width: '100%' },
+  ctaShadow: {
+    shadowColor: '#087EF5',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 18,
+    elevation: 8,
+  },
+  continueBtnBig: {
+    width: '100%',
+    minHeight: 52,
+    paddingVertical: 15,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+  },
+  continueBtnBigText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 1,
+  },
+  buttonArrow: { position: 'absolute', right: 22 },
+  thankYouArea: {
+    flex: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: 26,
+  },
+  thankYouCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  completionBadge: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 22,
+  },
+  thankYouTitle: {
+    fontSize: 26,
+    fontFamily: 'Manrope_800ExtraBold',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  thankYouSubtitle: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 22,
+    fontFamily: 'Manrope_500Medium',
+    maxWidth: 300,
+  },
+  thankYouActions: { width: '100%', gap: 12 },
+  actionPillPrimary: {
+    width: '100%',
+    minHeight: 54,
+    paddingVertical: 16,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionPillPrimaryText: { color: '#FFFFFF', fontSize: 15, fontFamily: 'Manrope_800ExtraBold' },
+  actionPillSecondary: {
+    width: '100%',
+    minHeight: 54,
+    paddingVertical: 16,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  actionPillSecondaryText: { fontSize: 15, fontFamily: 'Manrope_700Bold' },
+  modalCenter: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  modalIconWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontFamily: 'Manrope_800ExtraBold',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  modalText: {
+    fontSize: 14,
+    fontFamily: 'Manrope_500Medium',
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 22,
+  },
+  modalPrimaryBtn: {
+    width: '100%',
+    minHeight: 50,
+    paddingVertical: 14,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
   modalPrimaryBtnText: { color: '#FFFFFF', fontSize: 14, fontFamily: 'Manrope_700Bold' },
-  modalDismissBtn: { padding: 8 },
+  modalDismissBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
   modalDismissText: { fontSize: 13, fontFamily: 'Manrope_600SemiBold' },
 });

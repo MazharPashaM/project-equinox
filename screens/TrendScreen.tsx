@@ -1,413 +1,1317 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, Dimensions, ScrollView, Animated, TouchableOpacity, Modal, Image, Pressable } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  StyleSheet,
+  ScrollView,
+  Animated,
+  Easing,
+  TouchableOpacity,
+  ActivityIndicator,
+  useWindowDimensions,
+  AccessibilityInfo,
+} from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LineChart } from 'react-native-chart-kit';
-import { RADIUS, SHADOWS, useTheme } from '../theme';
+import { Feather, Ionicons } from '@expo/vector-icons';
+import { RADIUS, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
+import SpringModal from '../components/SpringModal';
+import MoodDonutChart from '../components/MoodDonutChart';
+import EntryDetailModal from '../components/EntryDetailModal';
+import {
+  AnalyticsPeriod,
+  DateFilterKey,
+  EquinoxRecord,
+  MOOD_SCALE,
+  MoodFilterKey,
+  computeMoodDistribution,
+  computeMoodOverTime,
+  computeMoodOverview,
+  computeTagFrequencies,
+  filterAndSearchRecords,
+  filterByAnalyticsPeriod,
+  formatTagDisplay,
+  generateWorkingAiSummary,
+  groupRecordsHierarchically,
+  normalizeRecords,
+  sortRecordsNewestFirst,
+} from '../utils/insightsAnalytics';
 
-const { width } = Dimensions.get('window');
-const MOOD_EMOJIS = ['😭', '😔', '😐', '🙂', '🤩'];
-const MOOD_LABELS = ['Mentally Exhausted', 'Feeling Low', 'Just Okay', 'Pretty Good', 'Feeling Great'];
+const STORAGE_KEY = 'equinox_checkins';
 
-// Dynamic Timeline Card that pops up when rendered on scroll
-const TimelineCard = ({ record, index, isSelected, onPress, onLongPress, isSelectionMode, COLORS, isDark }: any) => {
-  const anim = useRef(new Animated.Value(0)).current;
-  
-  useEffect(() => {
-    Animated.spring(anim, {
-      toValue: 1, friction: 8, tension: 50, useNativeDriver: true,
-      delay: Math.min(index * 100, 300) 
+const ANALYTICS_PERIODS: { key: AnalyticsPeriod; label: string }[] = [
+  { key: '7d', label: '7d' },
+  { key: '30d', label: '30d' },
+  { key: '90d', label: '90d' },
+  { key: 'all', label: 'All' },
+];
+
+const MOOD_FILTERS: { key: MoodFilterKey; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: '5', label: 'Excellent' },
+  { key: '4', label: 'Good' },
+  { key: '3', label: 'Neutral' },
+  { key: '2', label: 'Low' },
+  { key: '1', label: 'Very Low' },
+];
+
+const PeriodPill = ({
+  label,
+  active,
+  onPress,
+  activeBg,
+  inactiveBg,
+  borderColor,
+  textColor,
+  reduceMotion,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  activeBg: string;
+  inactiveBg: string;
+  borderColor: string;
+  textColor: string;
+  reduceMotion: boolean;
+}) => {
+  const pillScale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    if (reduceMotion) return;
+    Animated.spring(pillScale, {
+      toValue: 0.94,
+      friction: 6.5,
+      tension: 180,
+      useNativeDriver: true,
     }).start();
-  }, []);
+  };
+
+  const handlePressOut = () => {
+    if (reduceMotion) return;
+    Animated.spring(pillScale, {
+      toValue: 1,
+      friction: 5.5,
+      tension: 140,
+      useNativeDriver: true,
+    }).start();
+  };
 
   return (
-    <Animated.View style={{ opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }] }}>
-      <TouchableOpacity 
-        style={[styles.timelineCard, { backgroundColor: COLORS.surfaceCard, borderColor: isSelected ? COLORS.statusDanger : COLORS.border }, isSelected && { backgroundColor: isDark ? 'rgba(255, 116, 125, 0.1)' : 'rgba(230, 57, 70, 0.1)' }]} 
-        onPress={() => onPress(record)} 
-        onLongPress={() => onLongPress(record)} 
-        delayLongPress={350} 
-        activeOpacity={0.8}
+    <Animated.View style={{ flex: 1, transform: [{ scale: pillScale }] }}>
+      <TouchableOpacity
+        onPress={onPress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        activeOpacity={0.88}
+        style={[
+          styles.periodBtn,
+          {
+            backgroundColor: active ? activeBg : inactiveBg,
+            borderColor: active ? activeBg : borderColor,
+          },
+        ]}
       >
-        <View style={styles.cardTop}>
-          <View style={[styles.moodBadge, { backgroundColor: COLORS.surfaceElevated, borderColor: isSelected ? COLORS.statusDanger : COLORS.border }]}>
-             <Text style={styles.emojiText}>{record.type === 'photo' ? '🖼️' : MOOD_EMOJIS[record.mood - 1]}</Text>
+        <Text style={[styles.periodBtnText, { color: textColor }]}>{label}</Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+};
+
+const CompactRecordCard = ({
+  record,
+  isSelected,
+  onPress,
+  onLongPress,
+  COLORS,
+  CARD_SHADOW,
+  isDark,
+  reduceMotion,
+}: {
+  record: EquinoxRecord;
+  isSelected: boolean;
+  onPress: (rec: EquinoxRecord) => void;
+  onLongPress: (rec: EquinoxRecord) => void;
+  COLORS: any;
+  CARD_SHADOW: any;
+  isDark: boolean;
+  reduceMotion: boolean;
+}) => {
+  const pressScale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    if (reduceMotion) return;
+    Animated.spring(pressScale, {
+      toValue: 0.975,
+      friction: 6.5,
+      tension: 175,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    if (reduceMotion) return;
+    Animated.spring(pressScale, {
+      toValue: 1,
+      friction: 5.5,
+      tension: 140,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const isPhoto = record.type === 'photo';
+  const moodVal = record.mood && MOOD_SCALE[record.mood] ? record.mood : 3;
+  const moodMeta = MOOD_SCALE[moodVal];
+  const isLowMood = !isPhoto && moodVal <= 2;
+
+  const formattedTime = record.isValidDate
+    ? new Date(record.timestamp).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '';
+
+  const previewTags = [...record.feelings, ...record.activities].slice(0, 3);
+
+  return (
+    <Animated.View style={{ transform: [{ scale: pressScale }] }}>
+      <TouchableOpacity
+        activeOpacity={0.86}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        onPress={() => onPress(record)}
+        onLongPress={() => onLongPress(record)}
+        delayLongPress={300}
+        accessibilityRole="button"
+        accessibilityLabel={
+          (isPhoto ? 'Photo Memory' : moodMeta.label) +
+          (formattedTime ? ' at ' + formattedTime : '') +
+          (isLowMood ? ', low mood flagged' : '')
+        }
+        style={[
+          styles.recordCard,
+          CARD_SHADOW,
+          {
+            backgroundColor: isSelected
+              ? isDark
+                ? 'rgba(255, 116, 125, 0.14)'
+                : 'rgba(230, 57, 70, 0.06)'
+              : isLowMood
+                ? isDark
+                  ? 'rgba(255, 116, 125, 0.07)'
+                  : 'rgba(230, 57, 70, 0.03)'
+                : COLORS.surfaceCard,
+            borderColor:
+              isSelected || isLowMood ? COLORS.statusDanger : COLORS.border,
+            borderWidth: isSelected || isLowMood ? 1.5 : 1,
+          },
+        ]}
+      >
+        {isLowMood && (
+          <View style={styles.lowMoodFlagRow}>
+            <Feather name="alert-circle" size={12} color={COLORS.statusDanger} />
+            <Text style={[styles.lowMoodFlagText, { color: COLORS.statusDanger }]}>
+              Low Mood Flagged
+            </Text>
           </View>
-          <View style={styles.cardHeaderInfo}>
-            <Text style={[styles.cardMoodLabel, { color: COLORS.textPrimary }]}>{record.type === 'photo' ? 'Photo Memory' : MOOD_LABELS[record.mood - 1]}</Text>
-            <Text style={[styles.cardTime, { color: COLORS.textMuted }]}>{new Date(record.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+        )}
+
+        <View style={styles.recordTopRow}>
+          <View
+            style={[
+              styles.moodBadge,
+              {
+                backgroundColor: isPhoto
+                  ? COLORS.accentSoft
+                  : isLowMood
+                    ? isDark
+                      ? 'rgba(255, 116, 125, 0.14)'
+                      : 'rgba(230, 57, 70, 0.10)'
+                    : isDark
+                      ? moodMeta.darkBg
+                      : moodMeta.lightBg,
+                borderColor:
+                  isSelected || isLowMood
+                    ? COLORS.statusDanger
+                    : isPhoto
+                      ? COLORS.accentSoftBorder
+                      : moodMeta.color,
+              },
+            ]}
+          >
+            {isPhoto ? (
+              <Feather name="image" size={16} color={COLORS.primaryAccent} />
+            ) : (
+              <Text style={styles.recordEmoji}>{moodMeta.emoji}</Text>
+            )}
           </View>
-          {isSelected && <View style={[styles.selectionCheckmark, { backgroundColor: COLORS.statusDanger }]}><Text style={styles.checkmarkText}>✓</Text></View>}
+
+          <View style={styles.recordMainCol}>
+            <View style={styles.recordTitleRow}>
+              <Text
+                style={[styles.recordMoodTitle, { color: COLORS.textPrimary }]}
+                numberOfLines={1}
+              >
+                {isPhoto ? 'Photo Memory' : moodMeta.label}
+              </Text>
+              {formattedTime ? (
+                <Text style={[styles.recordTime, { color: COLORS.textSecondary }]}>
+                  {formattedTime}
+                </Text>
+              ) : null}
+            </View>
+
+            {record.title || record.note ? (
+              <Text
+                style={[styles.recordSnippet, { color: COLORS.textSecondary }]}
+                numberOfLines={1}
+              >
+                {record.title
+                  ? record.title + (record.note ? ' — ' + record.note : '')
+                  : record.note}
+              </Text>
+            ) : null}
+          </View>
+
+          {isSelected ? (
+            <View style={[styles.selectCheck, { backgroundColor: COLORS.statusDanger }]}>
+              <Feather name="check" size={12} color="#FFFFFF" />
+            </View>
+          ) : (
+            <Feather
+              name="chevron-right"
+              size={17}
+              color={
+                isLowMood
+                  ? COLORS.statusDanger
+                  : isDark
+                    ? COLORS.textMuted
+                    : COLORS.primaryAccent
+              }
+            />
+          )}
         </View>
-        
-        <View style={styles.cardTagsRow}>
-           {[...(record.activities || []), ...(record.feelings || [])].slice(0, 4).map((tag, tIdx) => (
-             <View key={tIdx} style={[styles.smallTag, { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.border }]}><Text style={[styles.smallTagText, { color: COLORS.textSecondary }]}>{tag}</Text></View>
-           ))}
-        </View>
+
+        {previewTags.length > 0 && (
+          <View style={styles.recordTagRow}>
+            {previewTags.map((tag, idx) => (
+              <View
+                key={tag + '-' + idx}
+                style={[
+                  styles.compactTag,
+                  { backgroundColor: isDark ? COLORS.surfaceElevated : COLORS.accentSoft },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.compactTagText,
+                    { color: isDark ? COLORS.textSecondary : COLORS.primaryAccent },
+                  ]}
+                >
+                  {formatTagDisplay(tag)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
       </TouchableOpacity>
     </Animated.View>
   );
 };
 
 export default function TrendScreen() {
-  const { COLORS, isDark } = useTheme();
+  const { COLORS, CARD_SHADOW, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
 
-  const [chartData, setChartData] = useState<number[]>([3]);
-  const [chartLabels, setChartLabels] = useState<string[]>(['Today']);
-  const [historyRecords, setHistoryRecords] = useState<any[]>([]);
-  const [selectedRecord, setSelectedRecord] = useState<any | null>(null);
-  
+  const [allRecords, setAllRecords] = useState<EquinoxRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>('30d');
+  const [moodFilter, setMoodFilter] = useState<MoodFilterKey>('all');
+  const [dateFilter] = useState<DateFilterKey>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [aiBullets, setAiBullets] = useState<string[]>([]);
+  const [aiSource, setAiSource] = useState<'gemini' | 'local'>('local');
+  const [isAiLoading, setIsAiLoading] = useState(false);
+  const lastAiKeyRef = useRef<string>('');
+
+  const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
   const [selectedForDelete, setSelectedForDelete] = useState<string[]>([]);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const isSelectionMode = selectedForDelete.length > 0;
-  
-  const slideAnim = useRef(new Animated.Value(0)).current;
-  const animHeader = useRef(new Animated.Value(0)).current;
-  const animChart = useRef(new Animated.Value(0)).current;
-  const animTimelineList = useRef(new Animated.Value(0)).current;
+  const [pendingSingleDelete, setPendingSingleDelete] = useState<EquinoxRecord | null>(null);
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
 
-  const chartScrollRef = useRef<ScrollView>(null);
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const animHeader = useRef(new Animated.Value(1)).current;
+  const animOverview = useRef(new Animated.Value(1)).current;
+  const animAi = useRef(new Animated.Value(1)).current;
+  const animChart = useRef(new Animated.Value(1)).current;
+  const animRecords = useRef(new Animated.Value(1)).current;
+
+  const datasetShiftAnim = useRef(new Animated.Value(1)).current;
+  const isFirstDatasetRender = useRef(true);
+  const chartScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) setReduceMotion(enabled);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const loadStorageRecords = useCallback(async () => {
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        setAllRecords([]);
+        return;
+      }
+      setAllRecords(sortRecordsNewestFirst(normalizeRecords(JSON.parse(raw))));
+    } catch (error) {
+      console.error('Failed to load records:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      const startX = globalNavDirection === 'right' ? width * 0.15 : -width * 0.15;
+      loadStorageRecords();
+
+      const entranceAnims = [animHeader, animOverview, animAi, animChart, animRecords];
+
+      if (reduceMotion) {
+        slideAnim.setValue(0);
+        entranceAnims.forEach((a) => a.setValue(1));
+        return;
+      }
+
+      const startX = globalNavDirection === 'right' ? width * 0.05 : -width * 0.05;
       slideAnim.setValue(startX);
-      [animHeader, animChart, animTimelineList].forEach(a => a.setValue(0));
-      
+      entranceAnims.forEach((a) => a.setValue(0));
+
       Animated.parallel([
-        Animated.spring(slideAnim, { toValue: 0, friction: 8, tension: 50, useNativeDriver: true }),
-        Animated.stagger(50, [
-          Animated.spring(animHeader, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
-          Animated.spring(animChart, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
-          Animated.spring(animTimelineList, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
-        ])
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 360,
+          easing: Easing.bezier(0.22, 1, 0.36, 1),
+          useNativeDriver: true,
+        }),
+        Animated.stagger(
+          75,
+          entranceAnims.map((a) =>
+            Animated.timing(a, {
+              toValue: 1,
+              duration: 360,
+              easing: Easing.bezier(0.22, 1, 0.36, 1),
+              useNativeDriver: true,
+            })
+          )
+        ),
       ]).start();
-      
-      loadData();
-      return () => { setSelectedForDelete([]); setShowDeleteConfirm(false); };
-    }, [slideAnim, animHeader, animChart, animTimelineList])
+
+      return () => {
+        setSelectedForDelete([]);
+        setShowBulkDeleteConfirm(false);
+        setPendingSingleDelete(null);
+      };
+    }, [
+      loadStorageRecords,
+      reduceMotion,
+      width,
+      slideAnim,
+      animHeader,
+      animOverview,
+      animAi,
+      animChart,
+      animRecords,
+    ])
   );
 
-  const processAndSetData = (parsedRecords: any[]) => {
-    if (parsedRecords.length > 0) {
-      // Sort chronologically (oldest to newest) for proper graph plotting
-      const sortedChronological = [...parsedRecords].sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
-      const moodOnly = sortedChronological.filter((r: any) => r.type !== 'photo');
-      const chartPoints = moodOnly.slice(-15);
-
-      if (chartPoints.length > 0) {
-        setChartData(chartPoints.map((e: any) => e.mood));
-        
-        // Date-only label formatting (removing timestamp)
-        setChartLabels(chartPoints.map((e: any) => new Date(e.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })));
-      } else {
-        setChartData([3]); 
-        setChartLabels(['No Data']);
-      }
-
-      // Timeline history displays newest first
-      setHistoryRecords([...parsedRecords].sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())); 
-    } else {
-      setChartData([3]); 
-      setChartLabels(['No Data']); 
-      setHistoryRecords([]);
-    }
-  };
-
-  const loadData = async () => {
-    try {
-      const existingData = await AsyncStorage.getItem('equinox_checkins');
-      if (existingData) {
-        processAndSetData(JSON.parse(existingData));
-      } else {
-        processAndSetData([]);
-      }
-    } catch (error) { console.error(error); }
-  };
+  const overviewStats = useMemo(() => computeMoodOverview(allRecords), [allRecords]);
+  const periodRecords = useMemo(
+    () => filterByAnalyticsPeriod(allRecords, analyticsPeriod),
+    [allRecords, analyticsPeriod]
+  );
+  const timeSeries = useMemo(() => computeMoodOverTime(periodRecords), [periodRecords]);
+  const distribution = useMemo(() => computeMoodDistribution(periodRecords), [periodRecords]);
+  const tagFrequencies = useMemo(() => computeTagFrequencies(periodRecords, 4), [periodRecords]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (isFirstDatasetRender.current) {
+      isFirstDatasetRender.current = false;
+      datasetShiftAnim.setValue(1);
+      return;
+    }
+
+    if (reduceMotion) {
+      datasetShiftAnim.setValue(1);
+      return;
+    }
+
+    datasetShiftAnim.stopAnimation();
+    Animated.sequence([
+      Animated.timing(datasetShiftAnim, {
+        toValue: 0.2,
+        duration: 180,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(datasetShiftAnim, {
+        toValue: 1,
+        duration: 440,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [analyticsPeriod, allRecords.length, reduceMotion, datasetShiftAnim]);
+
+  const runAiSummary = useCallback(
+    async (force = false) => {
+      const cacheKey = analyticsPeriod + ':' + periodRecords.length;
+      if (!force && lastAiKeyRef.current === cacheKey && aiBullets.length > 0) return;
+
+      lastAiKeyRef.current = cacheKey;
+      setIsAiLoading(true);
+      try {
+        const res = await generateWorkingAiSummary(
+          analyticsPeriod,
+          periodRecords,
+          allRecords
+        );
+        setAiBullets(res.bullets);
+        setAiSource(res.source);
+      } finally {
+        setIsAiLoading(false);
+      }
+    },
+    [analyticsPeriod, periodRecords, allRecords, aiBullets.length]
+  );
+
+  useEffect(() => {
+    if (!isLoading) {
+      runAiSummary(false);
+    }
+  }, [isLoading, runAiSummary]);
+
+  const filteredRecords = useMemo(
+    () =>
+      filterAndSearchRecords(allRecords, {
+        moodFilter,
+        dateFilter,
+        searchQuery,
+      }),
+    [allRecords, moodFilter, dateFilter, searchQuery]
+  );
+
+  const hierarchicalSections = useMemo(
+    () => groupRecordsHierarchically(filteredRecords),
+    [filteredRecords]
+  );
+
+  useEffect(() => {
+    if (timeSeries.length === 0) return;
+    const frame = requestAnimationFrame(() => {
       chartScrollRef.current?.scrollToEnd({ animated: false });
-    }, 100);
-    return () => clearTimeout(timer);
-  }, [chartData]);
-
-  const handleRecordPress = (record: any) => {
-    if (isSelectionMode) setSelectedForDelete(prev => prev.includes(record.date) ? prev.filter(d => d !== record.date) : [...prev, record.date]);
-    else setSelectedRecord(record);
-  };
-
-  const handleRecordLongPress = (record: any) => {
-    if (!isSelectionMode) setSelectedForDelete([record.date]);
-  };
-
-  const deleteSelectedRecords = async () => {
-    try {
-      const existingData = await AsyncStorage.getItem('equinox_checkins');
-      if (existingData) {
-        const parsed = JSON.parse(existingData);
-        // Filter out all records matching any of the selected dates
-        const remainingData = parsed.filter((r: any) => !selectedForDelete.includes(r.date));
-        
-        // Save back the clean array
-        await AsyncStorage.setItem('equinox_checkins', JSON.stringify(remainingData));
-        
-        setShowDeleteConfirm(false);
-        setSelectedForDelete([]);
-        
-        // Instantly update chart and timeline state
-        processAndSetData(remainingData);
-      }
-    } catch (error) { console.error(error); }
-  };
-
-  // Group Records Elegantly by Date
-  const groupedRecords = useMemo(() => {
-    const groups: any[] = [];
-    let currentGroup: any = null;
-    const today = new Date();
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    historyRecords.forEach((r) => {
-      const d = new Date(r.date);
-      const dateStr = d.toDateString();
-
-      if (!currentGroup || currentGroup.dateStr !== dateStr) {
-        let rightTop = '';
-        if (dateStr === today.toDateString()) rightTop = 'Today';
-        else if (dateStr === yesterday.toDateString()) rightTop = 'Yesterday';
-        else rightTop = d.toLocaleDateString('en-US', { weekday: 'long' });
-
-        currentGroup = {
-          dateStr,
-          leftNum: d.getDate().toString(),
-          leftMonth: d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
-          rightTop: rightTop,
-          rightBottom: d.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase(),
-          data: []
-        };
-        groups.push(currentGroup);
-      }
-      currentGroup.data.push(r);
     });
-    return groups;
-  }, [historyRecords]);
+    return () => cancelAnimationFrame(frame);
+  }, [timeSeries]);
 
-  const chartLineColor = isDark ? '252, 163, 17' : '8, 126, 245'; 
-  const chartLabelColor = isDark ? '169, 185, 209' : '7, 16, 57';
+  const activeRecordIndex = useMemo(
+    () => (activeRecordId ? filteredRecords.findIndex((r) => r.id === activeRecordId) : -1),
+    [activeRecordId, filteredRecords]
+  );
+  const activeRecord = activeRecordIndex >= 0 ? filteredRecords[activeRecordIndex] : null;
 
-  const getSlideStyle = (animValue: Animated.Value, translateYOffset = 25) => ({
+  const chronologicalNumber = useMemo(() => {
+    if (!activeRecord) return null;
+    const oldestFirst = [...allRecords].sort((a, b) => a.timestamp - b.timestamp);
+    const idx = oldestFirst.findIndex((r) => r.id === activeRecord.id);
+    return idx >= 0 ? idx + 1 : null;
+  }, [activeRecord, allRecords]);
+
+  const persistUpdatedStorage = async (updater: (rawArray: any[]) => any[]) => {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    const nextArray = updater(Array.isArray(parsed) ? parsed : []);
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextArray));
+    lastAiKeyRef.current = '';
+    setAllRecords(sortRecordsNewestFirst(normalizeRecords(nextArray)));
+  };
+
+  const handleSaveEdit = async (updated: EquinoxRecord) => {
+    await persistUpdatedStorage((rawArray) =>
+      rawArray.map((item, idx) => {
+        const matchesId = item?.id && item.id === updated.id;
+        const matchesFallback =
+          !item?.id && idx === updated.storageIndex && item?.date === updated.date;
+        if (!matchesId && !matchesFallback) return item;
+
+        return {
+          ...item,
+          id: updated.id,
+          mood: updated.type === 'mood' ? updated.mood : item.mood,
+          title: updated.title,
+          note: updated.note,
+          activities: updated.activities,
+          feelings: updated.feelings,
+        };
+      })
+    );
+  };
+
+  const handleSaveReflectionAnswer = async (
+    target: EquinoxRecord,
+    prompt: string,
+    answer: string
+  ) => {
+    await persistUpdatedStorage((rawArray) =>
+      rawArray.map((item, idx) => {
+        const matchesId = item?.id && item.id === target.id;
+        const matchesFallback =
+          !item?.id && idx === target.storageIndex && item?.date === target.date;
+        if (!matchesId && !matchesFallback) return item;
+
+        return {
+          ...item,
+          id: target.id,
+          reflectionPrompt: prompt,
+          reflectionResponse: answer,
+        };
+      })
+    );
+  };
+
+  const handleConfirmSingleDelete = async () => {
+    if (!pendingSingleDelete) return;
+    const target = pendingSingleDelete;
+    setPendingSingleDelete(null);
+    if (activeRecordId === target.id) setActiveRecordId(null);
+
+    await persistUpdatedStorage((rawArray) =>
+      rawArray.filter((item, idx) => {
+        const matchesId = item?.id && item.id === target.id;
+        const matchesFallback =
+          !item?.id && idx === target.storageIndex && item?.date === target.date;
+        return !matchesId && !matchesFallback;
+      })
+    );
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    const idsToDelete = new Set(selectedForDelete);
+    setShowBulkDeleteConfirm(false);
+    setSelectedForDelete([]);
+
+    await persistUpdatedStorage((rawArray) =>
+      rawArray.filter((item, idx) => {
+        const computedId =
+          typeof item?.id === 'string' && item.id.trim().length > 0
+            ? item.id
+            : (item?.date || 'undated') + '__' + idx;
+        return !idsToDelete.has(computedId);
+      })
+    );
+  };
+
+  const getEntranceStyle = (animValue: Animated.Value, offset = 12) => ({
     opacity: animValue,
-    transform: [{ translateY: animValue.interpolate({ inputRange: [0, 1], outputRange: [translateYOffset, 0] }) }]
+    transform: [
+      {
+        translateY: animValue.interpolate({
+          inputRange: [0, 1],
+          outputRange: [offset, 0],
+        }),
+      },
+    ],
   });
+
+  const datasetAnimatedStyle = {
+    opacity: datasetShiftAnim,
+    transform: [
+      {
+        translateY: datasetShiftAnim.interpolate({
+          inputRange: [0.2, 1],
+          outputRange: [6, 0],
+        }),
+      },
+    ],
+  };
+
+  const isSelectionMode = selectedForDelete.length > 0;
+  const chartLineColor = isDark ? '25, 207, 240' : '8, 126, 245';
+  const chartLabelColor = isDark ? '169, 185, 209' : '90, 107, 140';
+  const topPadding = Math.max(insets.top + 16, 44);
+  const bottomPadding = Math.max(insets.bottom, 16) + 120;
 
   return (
     <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
-      <View style={[styles.ambientGlow, { backgroundColor: isDark ? 'rgba(25, 207, 240, 0.15)' : 'rgba(8, 126, 245, 0.15)' }]} />
+      <AmbientBackground />
 
-      <Animated.View style={[styles.header, getSlideStyle(animHeader, 15)]}>
-        {isSelectionMode ? (
-          <View style={styles.selectionHeaderRow}>
-            <TouchableOpacity onPress={() => setSelectedForDelete([])}>
-              <Text style={[styles.headerActionText, { color: COLORS.accentCyan }]}>Cancel</Text>
-            </TouchableOpacity>
-            <Text style={[styles.headerTitle, { color: COLORS.textPrimary }]}>{selectedForDelete.length} Selected</Text>
-            <TouchableOpacity onPress={() => setShowDeleteConfirm(true)}>
-              <Text style={[styles.headerActionText, { color: COLORS.statusDanger }]}>Delete</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <Text style={[styles.headerTitle, { color: COLORS.textPrimary }]}>Insights & Records</Text>
-        )}
-      </Animated.View>
-
-      <Animated.ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} style={{ flex: 1, transform: [{ translateX: slideAnim }] }}>
-        
-        <Animated.View style={[styles.card, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }, getSlideStyle(animChart)]}>
-          <Text style={[styles.cardTitle, { color: COLORS.textPrimary }]}>Mood Analytics</Text>
-          <View style={styles.chartRow}>
-            {/* Fixed Constant Y-Axis */}
-            <View style={styles.fixedYAxis}>
-              <Text style={[styles.yAxisLabel, { color: `rgba(${chartLabelColor}, 0.8)` }]}>5</Text>
-              <Text style={[styles.yAxisLabel, { color: `rgba(${chartLabelColor}, 0.8)` }]}>4</Text>
-              <Text style={[styles.yAxisLabel, { color: `rgba(${chartLabelColor}, 0.8)` }]}>3</Text>
-              <Text style={[styles.yAxisLabel, { color: `rgba(${chartLabelColor}, 0.8)` }]}>2</Text>
-              <Text style={[styles.yAxisLabel, { color: `rgba(${chartLabelColor}, 0.8)` }]}>1</Text>
-            </View>
-
-            {/* Scrollable Chart with date-only labels */}
-            <ScrollView 
-              ref={chartScrollRef}
-              horizontal 
-              showsHorizontalScrollIndicator={false} 
-              style={{ flex: 1 }}
-            >
-              <LineChart
-                data={{ labels: chartLabels, datasets: [{ data: chartData }, { data: [1], withDots: false, color: () => 'transparent' }, { data: [5], withDots: false, color: () => 'transparent' }] }}
-                width={Math.max(width - 80, chartData.length * 75)} 
-                height={190} yAxisLabel="" yAxisSuffix="" yAxisInterval={1} segments={4} 
-                withHorizontalLabels={false} withVerticalLabels={true} 
-                chartConfig={{ 
-                  backgroundColor: 'transparent', backgroundGradientFromOpacity: 0, backgroundGradientToOpacity: 0, decimalPlaces: 0, 
-                  color: (opacity = 1) => `rgba(${chartLineColor}, ${opacity})`, 
-                  labelColor: (opacity = 1) => `rgba(${chartLabelColor}, ${opacity})`, 
-                  style: { borderRadius: RADIUS.md }, 
-                  propsForDots: { r: "5", strokeWidth: "2", stroke: COLORS.accentElectricBlue }, 
-                  propsForBackgroundLines: { stroke: COLORS.border, strokeDasharray: "" }, 
-                  propsForLabels: { fontSize: 10 },
-                }}
-                bezier style={{ paddingTop: 10, marginLeft: -35 }} 
-              />
-            </ScrollView>
-          </View>
-        </Animated.View>
-        
-        <Animated.View style={getSlideStyle(animTimelineList)}>
-          {groupedRecords.length === 0 ? (
-            <Text style={[styles.emptyText, { color: COLORS.textMuted }]}>No records yet.</Text>
-          ) : (
-            groupedRecords.map((group, gIdx) => (
-              <View key={gIdx} style={styles.groupContainer}>
-                 
-                 {/* Visual Date Segregation */}
-                 <View style={styles.groupHeader}>
-                    <View style={styles.dateLeft}>
-                        <Text style={[styles.dateNum, { color: COLORS.textPrimary }]}>{group.leftNum}</Text>
-                        <Text style={[styles.dateMonth, { color: COLORS.textSecondary }]}>{group.leftMonth}</Text>
-                    </View>
-                    <View style={styles.dateRight}>
-                        <Text style={[styles.dateTop, { color: COLORS.textPrimary }]}>{group.rightTop}</Text>
-                        <Text style={[styles.dateBottom, { color: COLORS.textSecondary }]}>{group.rightBottom}</Text>
-                    </View>
-                 </View>
-
-                 {group.data.map((record: any, index: number) => (
-                   <TimelineCard 
-                     key={index} index={index} record={record} COLORS={COLORS} isDark={isDark}
-                     isSelected={selectedForDelete.includes(record.date)} isSelectionMode={isSelectionMode}
-                     onPress={handleRecordPress} onLongPress={handleRecordLongPress}
-                   />
-                 ))}
-              </View>
-            ))
-          )}
-        </Animated.View>
-
-      </Animated.ScrollView>
-
-      {/* Modals remain structurally identical */}
-      <Modal visible={showDeleteConfirm} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={[styles.warningBox, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }]}>
-            <Text style={[styles.warningTitle, { color: COLORS.statusDanger }]}>Delete Records</Text>
-            <Text style={[styles.warningText, { color: COLORS.textSecondary }]}>Are you sure you want to permanently delete {selectedForDelete.length} record(s)?</Text>
-            <View style={styles.warningActions}>
-              <TouchableOpacity style={[styles.cancelWarningBtn, { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.border }]} onPress={() => setShowDeleteConfirm(false)}>
-                <Text style={[styles.cancelWarningText, { color: COLORS.textPrimary }]}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.confirmDeleteBtn, { borderColor: COLORS.statusDanger, backgroundColor: isDark ? 'rgba(255, 116, 125, 0.15)' : 'rgba(230, 57, 70, 0.1)' }]} onPress={deleteSelectedRecords}>
-                <Text style={[styles.confirmDeleteText, { color: COLORS.statusDanger }]}>Delete</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+      {isLoading ? (
+        <View style={styles.centerState}>
+          <ActivityIndicator size="large" color={COLORS.primaryAccent} />
         </View>
-      </Modal>
-
-      <Modal visible={!!selectedRecord} transparent animationType="fade">
-        <Pressable style={styles.modalOverlay} onPress={() => setSelectedRecord(null)}>
-          <Pressable style={[styles.detailCard, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }]}>
-            {selectedRecord && (
-              <ScrollView showsVerticalScrollIndicator={false}>
-                <View style={styles.detailHeader}>
-                   <Text style={[styles.detailDate, { color: COLORS.textPrimary }]}>{new Date(selectedRecord.date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
-                   <TouchableOpacity onPress={() => setSelectedRecord(null)}><Text style={[styles.closeBtn, { color: COLORS.textMuted }]}>✕</Text></TouchableOpacity>
-                </View>
-                {selectedRecord.type === 'photo' ? (
-                  <>
-                    <Image source={{ uri: selectedRecord.imageUri }} style={styles.detailImage} />
-                    <Text style={[styles.detailNote, { color: COLORS.textSecondary }]}>{selectedRecord.note}</Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={[styles.detailMoodLabel, { color: COLORS.accentAmber }]}>Mood: {MOOD_EMOJIS[selectedRecord.mood - 1]}</Text>
-                    {selectedRecord.title ? <Text style={[styles.detailTitle, { color: COLORS.textPrimary }]}>{selectedRecord.title}</Text> : null}
-                    {selectedRecord.note ? <Text style={[styles.detailNote, { color: COLORS.textSecondary }]}>{selectedRecord.note}</Text> : null}
-                    <View style={styles.chipRow}>
-                      {selectedRecord.activities?.map((act: string) => <View key={act} style={[styles.chip, { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.border }]}><Text style={[styles.chipText, { color: COLORS.textSecondary }]}>{act}</Text></View>)}
-                      {selectedRecord.feelings?.map((feel: string) => <View key={feel} style={[styles.chip, { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.accentCyan }]}><Text style={[styles.chipText, { color: COLORS.accentCyan }]}>{feel}</Text></View>)}
-                    </View>
-                  </>
-                )}
-              </ScrollView>
+      ) : (
+        <Animated.ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingTop: topPadding, paddingBottom: bottomPadding },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={{ flex: 1, transform: [{ translateX: slideAnim }] }}
+        >
+          {/* Header */}
+          <Animated.View style={[styles.headerRow, getEntranceStyle(animHeader, 8)]}>
+            {isSelectionMode ? (
+              <View style={styles.selectionBar}>
+                <TouchableOpacity onPress={() => setSelectedForDelete([])}>
+                  <Text style={[styles.selectionAction, { color: COLORS.primaryAccent }]}>
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+                <Text style={[styles.headerTitle, { color: COLORS.textPrimary }]}>
+                  {selectedForDelete.length} Selected
+                </Text>
+                <TouchableOpacity onPress={() => setShowBulkDeleteConfirm(true)}>
+                  <Text style={[styles.selectionAction, { color: COLORS.statusDanger }]}>
+                    Delete
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <Text
+                style={[styles.headerTitle, { color: COLORS.textPrimary }]}
+                accessibilityRole="header"
+                maxFontSizeMultiplier={1.25}
+              >
+                Insights
+              </Text>
             )}
-          </Pressable>
-        </Pressable>
-      </Modal>
+          </Animated.View>
+
+          {/* Compact Overview Strip */}
+          <Animated.View
+            style={[
+              getEntranceStyle(animOverview, 12),
+              styles.overviewCard,
+              CARD_SHADOW,
+              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+              datasetAnimatedStyle,
+            ]}
+          >
+            <View style={styles.overviewCol}>
+              <Text style={[styles.overviewNum, { color: COLORS.textPrimary }]}>
+                {overviewStats.totalMoodEntries}
+              </Text>
+              <Text style={[styles.overviewLabel, { color: COLORS.primaryAccent }]}>
+                Entries
+              </Text>
+            </View>
+            <View style={[styles.overviewDivider, { backgroundColor: COLORS.border }]} />
+            <View style={styles.overviewCol}>
+              <Text
+                style={[styles.overviewNum, { color: COLORS.textPrimary }]}
+                numberOfLines={1}
+              >
+                {overviewStats.mostFrequentMood
+                  ? overviewStats.mostFrequentMood.emoji +
+                    ' ' +
+                    overviewStats.mostFrequentMood.shortLabel
+                  : '—'}
+              </Text>
+              <Text style={[styles.overviewLabel, { color: COLORS.primaryAccent }]}>
+                Top Mood
+              </Text>
+            </View>
+            <View style={[styles.overviewDivider, { backgroundColor: COLORS.border }]} />
+            <View style={styles.overviewCol}>
+              <Text style={[styles.overviewNum, { color: COLORS.textPrimary }]}>
+                {overviewStats.currentStreakDays}d
+              </Text>
+              <Text style={[styles.overviewLabel, { color: COLORS.accentAmber }]}>
+                Streak
+              </Text>
+            </View>
+          </Animated.View>
+
+          {/* Working AI Summary Card */}
+          <Animated.View
+            style={[
+              getEntranceStyle(animAi, 12),
+              styles.card,
+              CARD_SHADOW,
+              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+              datasetAnimatedStyle,
+            ]}
+          >
+            <View style={styles.cardHeader}>
+              <View style={styles.aiTitleGroup}>
+                <Ionicons name="sparkles" size={16} color={COLORS.primaryAccent} />
+                <Text style={[styles.cardTitle, { color: COLORS.textPrimary }]}>
+                  AI Summary
+                </Text>
+                <View style={[styles.sourceTag, { backgroundColor: COLORS.accentSoft }]}>
+                  <Text style={[styles.sourceTagText, { color: COLORS.primaryAccent }]}>
+                    {aiSource === 'gemini' ? 'Gemini' : 'Summary'}
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => runAiSummary(true)}
+                disabled={isAiLoading}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Refresh AI Summary"
+              >
+                {isAiLoading ? (
+                  <ActivityIndicator size="small" color={COLORS.primaryAccent} />
+                ) : (
+                  <Feather name="refresh-cw" size={15} color={COLORS.textSecondary} />
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {aiBullets.map((bullet, idx) => (
+              <Text
+                key={idx}
+                style={[styles.aiBulletText, { color: COLORS.textSecondary }]}
+              >
+                • {bullet}
+              </Text>
+            ))}
+          </Animated.View>
+
+          {/* Period Pills + Mood Over Time + Distribution */}
+          <Animated.View style={getEntranceStyle(animChart, 12)}>
+            <View style={styles.periodRow}>
+              {ANALYTICS_PERIODS.map((p) => {
+                const active = analyticsPeriod === p.key;
+                return (
+                  <PeriodPill
+                    key={p.key}
+                    label={p.label}
+                    active={active}
+                    onPress={() => setAnalyticsPeriod(p.key)}
+                    activeBg={COLORS.accentElectricBlue}
+                    inactiveBg={COLORS.surfaceCard}
+                    borderColor={COLORS.border}
+                    textColor={active ? '#FFFFFF' : COLORS.textSecondary}
+                    reduceMotion={reduceMotion}
+                  />
+                );
+              })}
+            </View>
+
+            <Animated.View
+              style={[
+                styles.card,
+                CARD_SHADOW,
+                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                datasetAnimatedStyle,
+              ]}
+            >
+              <View style={styles.cardHeader}>
+                <Text style={[styles.cardTitle, { color: COLORS.textPrimary }]}>
+                  Mood Over Time
+                </Text>
+                <Text style={[styles.cardSub, { color: COLORS.textSecondary }]}>1–5</Text>
+              </View>
+
+              {timeSeries.length === 0 ? (
+                <Text style={[styles.emptyCopy, { color: COLORS.textSecondary }]}>
+                  No check-ins in this period yet.
+                </Text>
+              ) : (
+                <View style={styles.chartRow}>
+                  <View style={styles.fixedYAxis}>
+                    {['5', '4', '3', '2', '1'].map((val) => (
+                      <Text
+                        key={val}
+                        style={[
+                          styles.yAxisLabel,
+                          { color: 'rgba(' + chartLabelColor + ', 0.9)' },
+                        ]}
+                      >
+                        {val}
+                      </Text>
+                    ))}
+                  </View>
+                  <ScrollView
+                    ref={chartScrollRef}
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={{ flex: 1 }}
+                  >
+                    <LineChart
+                      data={{
+                        labels: timeSeries.map((pt) => pt.label),
+                        datasets: [
+                          { data: timeSeries.map((pt) => pt.averageMood) },
+                          { data: [1], withDots: false, color: () => 'transparent' },
+                          { data: [5], withDots: false, color: () => 'transparent' },
+                        ],
+                      }}
+                      width={Math.max(width - 96, timeSeries.length * 62)}
+                      height={166}
+                      yAxisLabel=""
+                      yAxisSuffix=""
+                      yAxisInterval={1}
+                      segments={4}
+                      withHorizontalLabels={false}
+                      withVerticalLabels={true}
+                      chartConfig={{
+                        backgroundColor: 'transparent',
+                        backgroundGradientFromOpacity: 0,
+                        backgroundGradientToOpacity: 0,
+                        decimalPlaces: 1,
+                        color: (opacity = 1) =>
+                          'rgba(' + chartLineColor + ', ' + opacity + ')',
+                        labelColor: (opacity = 1) =>
+                          'rgba(' + chartLabelColor + ', ' + opacity + ')',
+                        propsForDots: {
+                          r: '4',
+                          strokeWidth: '2',
+                          stroke: COLORS.accentAmber,
+                        },
+                        propsForBackgroundLines: {
+                          stroke: isDark ? COLORS.border : 'rgba(8, 126, 245, 0.10)',
+                          strokeDasharray: '',
+                        },
+                        propsForLabels: { fontSize: 10 },
+                      }}
+                      bezier={timeSeries.length > 2}
+                      style={{ paddingTop: 8, marginLeft: -36 }}
+                    />
+                  </ScrollView>
+                </View>
+              )}
+            </Animated.View>
+
+            <Animated.View
+              style={[
+                styles.card,
+                CARD_SHADOW,
+                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                datasetAnimatedStyle,
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: COLORS.textPrimary, marginBottom: 12 }]}>
+                Distribution & Top Tags
+              </Text>
+
+              {distribution.total === 0 ? (
+                <Text style={[styles.emptyCopy, { color: COLORS.textSecondary }]}>
+                  Complete a check-in to see mood breakdown and tags.
+                </Text>
+              ) : (
+                <>
+                  <MoodDonutChart slices={distribution.slices} total={distribution.total} />
+
+                  {tagFrequencies.length > 0 && (
+                    <View style={[styles.tagsDivider, { borderTopColor: COLORS.border }]}>
+                      {tagFrequencies.map((t) => (
+                        <View key={t.category + '-' + t.rawTag} style={styles.tagMiniRow}>
+                          <Text style={[styles.tagMiniName, { color: COLORS.textPrimary }]}>
+                            {t.label}
+                          </Text>
+                          <Text style={[styles.tagMiniCount, { color: COLORS.textSecondary }]}>
+                            {t.count}x
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </>
+              )}
+            </Animated.View>
+          </Animated.View>
+
+          {/* Records Section */}
+          <Animated.View style={getEntranceStyle(animRecords, 12)}>
+            <Text style={[styles.sectionTitle, { color: COLORS.textPrimary }]}>
+              Your Records
+            </Text>
+
+            <View
+              style={[
+                styles.searchBox,
+                CARD_SHADOW,
+                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+              ]}
+            >
+              <Feather name="search" size={15} color={COLORS.textMuted} />
+              <TextInput
+                style={[styles.searchInput, { color: COLORS.textPrimary }]}
+                placeholder="Search notes, titles, or tags..."
+                placeholderTextColor={COLORS.textMuted}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                  <Feather name="x" size={15} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterChipsRow}
+            >
+              {MOOD_FILTERS.map((mf) => {
+                const active = moodFilter === mf.key;
+                return (
+                  <TouchableOpacity
+                    key={mf.key}
+                    onPress={() => setMoodFilter(mf.key)}
+                    style={[
+                      styles.filterChip,
+                      {
+                        backgroundColor: active
+                          ? COLORS.accentElectricBlue
+                          : COLORS.surfaceCard,
+                        borderColor: active ? COLORS.accentElectricBlue : COLORS.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        { color: active ? '#FFFFFF' : COLORS.textSecondary },
+                      ]}
+                    >
+                      {mf.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            {hierarchicalSections.length === 0 ? (
+              <View
+                style={[
+                  styles.card,
+                  CARD_SHADOW,
+                  { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                ]}
+              >
+                <Text style={[styles.emptyCopy, { color: COLORS.textSecondary }]}>
+                  Your journey starts here. Complete a check-in or adjust filters to view entries.
+                </Text>
+              </View>
+            ) : (
+              hierarchicalSections.map((periodSection) => (
+                <View key={periodSection.periodKey} style={styles.periodGroup}>
+                  <Text style={[styles.periodHeading, { color: COLORS.primaryAccent }]}>
+                    {periodSection.periodLabel.toUpperCase()}
+                  </Text>
+
+                  {periodSection.dateGroups.map((dg) => (
+                    <View key={dg.dateKey} style={styles.dateGroup}>
+                      <View style={styles.dateRowHeader}>
+                        <Text style={[styles.dateTitle, { color: COLORS.textPrimary }]}>
+                          {dg.dateHeading}
+                        </Text>
+                        <Text style={[styles.dateCount, { color: COLORS.textSecondary }]}>
+                          {dg.entryCountLabel}
+                        </Text>
+                      </View>
+
+                      {dg.records.map((rec) => (
+                        <CompactRecordCard
+                          key={rec.id}
+                          record={rec}
+                          isSelected={selectedForDelete.includes(rec.id)}
+                          onPress={(r) =>
+                            isSelectionMode
+                              ? setSelectedForDelete((prev) =>
+                                  prev.includes(r.id)
+                                    ? prev.filter((id) => id !== r.id)
+                                    : [...prev, r.id]
+                                )
+                              : setActiveRecordId(r.id)
+                          }
+                          onLongPress={(r) => {
+                            if (!isSelectionMode) setSelectedForDelete([r.id]);
+                          }}
+                          COLORS={COLORS}
+                          CARD_SHADOW={CARD_SHADOW}
+                          isDark={isDark}
+                          reduceMotion={reduceMotion}
+                        />
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              ))
+            )}
+          </Animated.View>
+        </Animated.ScrollView>
+      )}
+
+      <EntryDetailModal
+        record={activeRecord}
+        entryNumber={chronologicalNumber}
+        hasPrevious={activeRecordIndex > 0}
+        hasNext={activeRecordIndex >= 0 && activeRecordIndex < filteredRecords.length - 1}
+        onSelectPrevious={() => {
+          if (activeRecordIndex > 0) setActiveRecordId(filteredRecords[activeRecordIndex - 1].id);
+        }}
+        onSelectNext={() => {
+          if (activeRecordIndex >= 0 && activeRecordIndex < filteredRecords.length - 1) {
+            setActiveRecordId(filteredRecords[activeRecordIndex + 1].id);
+          }
+        }}
+        onClose={() => setActiveRecordId(null)}
+        onSaveEdit={handleSaveEdit}
+        onSaveReflectionAnswer={handleSaveReflectionAnswer}
+        onRequestDelete={(rec) => setPendingSingleDelete(rec)}
+      />
+
+      <SpringModal
+        visible={!!pendingSingleDelete}
+        onClose={() => setPendingSingleDelete(null)}
+        maxWidth={360}
+      >
+        <Text style={[styles.dialogTitle, { color: COLORS.statusDanger }]}>
+          Delete Entry?
+        </Text>
+        <Text style={[styles.dialogBody, { color: COLORS.textSecondary }]}>
+          This entry will be permanently deleted from your device.
+        </Text>
+        <View style={styles.dialogActions}>
+          <TouchableOpacity
+            style={[styles.dialogCancelBtn, { borderColor: COLORS.border }]}
+            onPress={() => setPendingSingleDelete(null)}
+          >
+            <Text style={[styles.dialogCancelText, { color: COLORS.textPrimary }]}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.dialogDeleteBtn,
+              {
+                borderColor: COLORS.statusDanger,
+                backgroundColor: isDark
+                  ? 'rgba(255, 116, 125, 0.16)'
+                  : 'rgba(230, 57, 70, 0.10)',
+              },
+            ]}
+            onPress={handleConfirmSingleDelete}
+          >
+            <Text style={[styles.dialogDeleteText, { color: COLORS.statusDanger }]}>Delete</Text>
+          </TouchableOpacity>
+        </View>
+      </SpringModal>
+
+      <SpringModal
+        visible={showBulkDeleteConfirm}
+        onClose={() => setShowBulkDeleteConfirm(false)}
+        maxWidth={360}
+      >
+        <Text style={[styles.dialogTitle, { color: COLORS.statusDanger }]}>
+          Delete {selectedForDelete.length} Entries?
+        </Text>
+        <Text style={[styles.dialogBody, { color: COLORS.textSecondary }]}>
+          These selected entries will be permanently deleted from your device.
+        </Text>
+        <View style={styles.dialogActions}>
+          <TouchableOpacity
+            style={[styles.dialogCancelBtn, { borderColor: COLORS.border }]}
+            onPress={() => setShowBulkDeleteConfirm(false)}
+          >
+            <Text style={[styles.dialogCancelText, { color: COLORS.textPrimary }]}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.dialogDeleteBtn,
+              {
+                borderColor: COLORS.statusDanger,
+                backgroundColor: isDark
+                  ? 'rgba(255, 116, 125, 0.16)'
+                  : 'rgba(230, 57, 70, 0.10)',
+              },
+            ]}
+            onPress={handleConfirmBulkDelete}
+          >
+            <Text style={[styles.dialogDeleteText, { color: COLORS.statusDanger }]}>Delete</Text>
+          </TouchableOpacity>
+        </View>
+      </SpringModal>
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  ambientGlow: { position: 'absolute', top: -50, right: -50, width: 250, height: 250, borderRadius: 125, filter: 'blur(40px)', opacity: 0.8 },
-  header: { justifyContent: 'center', paddingTop: 60, paddingBottom: 10, paddingHorizontal: 20, minHeight: 100 },
-  selectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%' },
-  headerTitle: { fontFamily: 'Manrope_700Bold', fontSize: 22, textAlign: 'center' },
-  headerActionText: { fontFamily: 'Manrope_700Bold', fontSize: 16 },
-  scrollContent: { padding: 20, paddingBottom: 120 },
-  card: { borderRadius: RADIUS.lg, paddingVertical: 20, paddingHorizontal: 15, borderWidth: 1, ...SHADOWS.subtle, marginBottom: 25, overflow: 'hidden' },
-  cardTitle: { fontFamily: 'Manrope_800ExtraBold', fontSize: 18, marginBottom: 15, textAlign: 'center' },
-  
+  centerState: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  scrollContent: { paddingHorizontal: 20 },
+  headerRow: { marginBottom: 18 },
+  headerTitle: { fontSize: 34, fontFamily: 'Manrope_800ExtraBold' },
+  selectionBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  selectionAction: { fontSize: 15, fontFamily: 'Manrope_700Bold' },
+  overviewCard: {
+    flexDirection: 'row',
+    borderRadius: RADIUS.lg,
+    paddingVertical: 16,
+    borderWidth: 1,
+    marginBottom: 16,
+  },
+  overviewCol: { flex: 1, alignItems: 'center', paddingHorizontal: 6 },
+  overviewDivider: { width: 1, height: '65%', alignSelf: 'center' },
+  overviewNum: { fontSize: 18, fontFamily: 'Manrope_800ExtraBold', marginBottom: 2 },
+  overviewLabel: { fontSize: 11.5, fontFamily: 'Manrope_600SemiBold' },
+  card: {
+    borderRadius: RADIUS.lg,
+    padding: 16,
+    borderWidth: 1,
+    marginBottom: 16,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  aiTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cardTitle: { fontSize: 16, fontFamily: 'Manrope_800ExtraBold' },
+  cardSub: { fontSize: 12, fontFamily: 'Manrope_600SemiBold' },
+  sourceTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: RADIUS.pill },
+  sourceTagText: { fontSize: 10.5, fontFamily: 'Manrope_700Bold' },
+  aiBulletText: { fontSize: 13.5, fontFamily: 'Manrope_500Medium', lineHeight: 20, marginBottom: 4 },
+  emptyCopy: { fontSize: 13, fontFamily: 'Manrope_500Medium', textAlign: 'center', paddingVertical: 8 },
+  periodRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  periodBtn: {
+    paddingVertical: 9,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  periodBtnText: { fontSize: 12.5, fontFamily: 'Manrope_700Bold' },
   chartRow: { flexDirection: 'row', alignItems: 'center' },
-  fixedYAxis: { height: 190, justifyContent: 'space-between', paddingBottom: 28, paddingTop: 10, paddingRight: 4, alignItems: 'flex-end' },
-  yAxisLabel: { fontSize: 11, fontFamily: 'Manrope_500Medium' },
-
-  groupContainer: { marginBottom: 20 },
-  groupHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 15, paddingHorizontal: 5 },
-  dateLeft: { alignItems: 'center', minWidth: 40 },
-  dateNum: { fontSize: 22, fontFamily: 'Manrope_800ExtraBold', lineHeight: 28 },
-  dateMonth: { fontSize: 10, fontFamily: 'Manrope_800ExtraBold', letterSpacing: 1 },
-  dateRight: { flex: 1 },
-  dateTop: { fontSize: 18, fontFamily: 'Manrope_700Bold' },
-  dateBottom: { fontSize: 10, fontFamily: 'Manrope_700Bold', letterSpacing: 1 },
-
-  timelineCard: { borderRadius: RADIUS.lg, padding: 18, marginBottom: 15, borderWidth: 1, ...SHADOWS.subtle },
-  cardTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  moodBadge: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', marginRight: 12, borderWidth: 1 },
-  cardHeaderInfo: { flex: 1 },
-  cardMoodLabel: { fontSize: 16, fontFamily: 'Manrope_700Bold', marginBottom: 2 },
-  cardTime: { fontSize: 12, fontFamily: 'Manrope_500Medium' },
-  emojiText: { fontSize: 18 },
-  cardTagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  smallTag: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: RADIUS.pill, borderWidth: 1 },
-  smallTagText: { fontSize: 11, fontFamily: 'Manrope_600SemiBold' },
-
-  selectionCheckmark: { width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
-  checkmarkText: { color: '#FFFFFF', fontSize: 12, fontWeight: 'bold' },
-  
-  emptyText: { fontFamily: 'Manrope_500Medium', textAlign: 'center', marginTop: 20 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.65)', justifyContent: 'center', padding: 20 },
-  warningBox: { borderRadius: RADIUS.lg, padding: 25, borderWidth: 1, ...SHADOWS.subtle },
-  warningTitle: { fontFamily: 'Manrope_800ExtraBold', fontSize: 20, marginBottom: 10, textAlign: 'center' },
-  warningText: { fontFamily: 'Manrope_500Medium', fontSize: 15, marginBottom: 25, textAlign: 'center', lineHeight: 22 },
-  warningActions: { flexDirection: 'row', justifyContent: 'space-between', gap: 15 },
-  cancelWarningBtn: { flex: 1, paddingVertical: 14, borderRadius: RADIUS.md, alignItems: 'center', borderWidth: 1 },
-  cancelWarningText: { fontFamily: 'Manrope_700Bold', fontSize: 15 },
-  confirmDeleteBtn: { flex: 1, paddingVertical: 14, borderRadius: RADIUS.md, alignItems: 'center', borderWidth: 1 },
-  confirmDeleteText: { fontFamily: 'Manrope_700Bold', fontSize: 15 },
-  detailCard: { borderRadius: RADIUS.lg, padding: 25, borderWidth: 1, maxHeight: '80%' },
-  detailHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  detailDate: { fontFamily: 'Manrope_800ExtraBold', fontSize: 18 },
-  closeBtn: { fontSize: 24, fontFamily: 'Manrope_500Medium' },
-  detailMoodLabel: { fontFamily: 'Manrope_700Bold', fontSize: 20, marginBottom: 15 },
-  detailTitle: { fontFamily: 'Manrope_800ExtraBold', fontSize: 22, marginBottom: 10 },
-  detailNote: { fontFamily: 'Manrope_500Medium', fontSize: 16, marginBottom: 20, lineHeight: 24 },
-  detailImage: { width: '100%', height: 250, borderRadius: RADIUS.md, marginBottom: 20 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: RADIUS.pill, borderWidth: 1 },
-  chipText: { fontFamily: 'Manrope_600SemiBold', fontSize: 12 },
+  fixedYAxis: {
+    height: 166,
+    justifyContent: 'space-between',
+    paddingBottom: 24,
+    paddingTop: 8,
+    paddingRight: 4,
+    alignItems: 'flex-end',
+  },
+  yAxisLabel: { fontSize: 10.5, fontFamily: 'Manrope_600SemiBold' },
+  tagsDivider: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  tagMiniRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  tagMiniName: { fontSize: 12.5, fontFamily: 'Manrope_700Bold' },
+  tagMiniCount: { fontSize: 12, fontFamily: 'Manrope_600SemiBold' },
+  sectionTitle: { fontSize: 18, fontFamily: 'Manrope_800ExtraBold', marginBottom: 12 },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    minHeight: 44,
+    marginBottom: 10,
+  },
+  searchInput: { flex: 1, fontSize: 14, fontFamily: 'Manrope_500Medium', paddingVertical: 8 },
+  filterChipsRow: { gap: 8, marginBottom: 16 },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
+  filterChipText: { fontSize: 12, fontFamily: 'Manrope_600SemiBold' },
+  periodGroup: { marginBottom: 14 },
+  periodHeading: {
+    fontSize: 11,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 1.2,
+    marginBottom: 8,
+  },
+  dateGroup: { marginBottom: 10 },
+  dateRowHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  dateTitle: { fontSize: 14.5, fontFamily: 'Manrope_700Bold' },
+  dateCount: { fontSize: 11.5, fontFamily: 'Manrope_600SemiBold' },
+  recordCard: {
+    borderRadius: RADIUS.lg,
+    padding: 15,
+    marginBottom: 10,
+  },
+  lowMoodFlagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 8,
+  },
+  lowMoodFlagText: {
+    fontSize: 11.5,
+    fontFamily: 'Manrope_700Bold',
+  },
+  recordTopRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  moodBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recordEmoji: { fontSize: 18 },
+  recordMainCol: { flex: 1 },
+  recordTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
+  recordMoodTitle: { fontSize: 15, fontFamily: 'Manrope_700Bold', flex: 1 },
+  recordTime: { fontSize: 11.5, fontFamily: 'Manrope_600SemiBold' },
+  recordSnippet: { fontSize: 12.5, fontFamily: 'Manrope_500Medium', marginTop: 2 },
+  selectCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recordTagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10, paddingLeft: 52 },
+  compactTag: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: RADIUS.pill },
+  compactTagText: { fontSize: 11, fontFamily: 'Manrope_600SemiBold' },
+  dialogTitle: { fontSize: 19, fontFamily: 'Manrope_800ExtraBold', marginBottom: 8, textAlign: 'center' },
+  dialogBody: { fontSize: 14, fontFamily: 'Manrope_500Medium', lineHeight: 20, textAlign: 'center', marginBottom: 20 },
+  dialogActions: { flexDirection: 'row', gap: 10 },
+  dialogCancelBtn: { flex: 1, paddingVertical: 12, borderRadius: RADIUS.md, borderWidth: 1, alignItems: 'center' },
+  dialogCancelText: { fontSize: 14, fontFamily: 'Manrope_700Bold' },
+  dialogDeleteBtn: { flex: 1, paddingVertical: 12, borderRadius: RADIUS.md, borderWidth: 1, alignItems: 'center' },
+  dialogDeleteText: { fontSize: 14, fontFamily: 'Manrope_700Bold' },
 });

@@ -1,183 +1,798 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated, Image, Dimensions } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Animated,
+  Image,
+  useWindowDimensions,
+  AccessibilityInfo,
+} from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Feather, Ionicons } from '@expo/vector-icons'; // Added Vector Icons
-import { RADIUS, SHADOWS, useTheme } from '../theme';
+import { Feather } from '@expo/vector-icons';
+import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
-
-const { width } = Dimensions.get('window');
+import PressableCard from '../components/PressableCard';
+import DailyProgressRow, { DailyProgressData } from '../components/DailyProgressRow';
 
 const QUOTES = [
-  "Peace comes from within. Do not seek it without.",
+  'Peace comes from within. Do not seek it without.',
   "You don't have to control your thoughts. You just have to stop letting them control you.",
-  "Breathe in deep, and let go of what you cannot change.",
-  "Every moment is a fresh beginning.",
-  "Smile, breathe, and go slowly.",
+  'Breathe in deep, and let go of what you cannot change.',
+  'Every moment is a fresh beginning.',
+  'Smile, breathe, and go slowly.',
 ];
 
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const FULL_DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+const FULL_DAYS = [
+  'SUNDAY',
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+];
+const MONTHS = [
+  'JANUARY',
+  'FEBRUARY',
+  'MARCH',
+  'APRIL',
+  'MAY',
+  'JUNE',
+  'JULY',
+  'AUGUST',
+  'SEPTEMBER',
+  'OCTOBER',
+  'NOVEMBER',
+  'DECEMBER',
+];
+const MOOD_LABELS = [
+  'Mentally Exhausted',
+  'Feeling Low',
+  'Just Okay',
+  'Pretty Good',
+  'Feeling Great',
+];
 
-// Reusable Glass Icon Component
-const GlassIcon = ({ name, color, size = 20, isDarkTheme, isSolid = false }: { name: any, color: string, size?: number, isDarkTheme: boolean, isSolid?: boolean }) => (
-  <View style={[styles.glassIconContainer, { backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)', borderColor: isDarkTheme ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
-    {isSolid ? <Ionicons name={name} size={size} color={color} /> : <Feather name={name} size={size} color={color} />}
-  </View>
+const getLocalDateKey = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return year + '-' + month + '-' + day;
+};
+
+const getUtcDateKey = (date: Date): string => date.toISOString().split('T')[0];
+
+const computeActivityStreak = (activeDateKeys: Set<string>, referenceDate: Date): number => {
+  if (activeDateKeys.size === 0) return 0;
+
+  const cursor = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+
+  if (!activeDateKeys.has(getLocalDateKey(cursor))) {
+    cursor.setDate(cursor.getDate() - 1);
+    if (!activeDateKeys.has(getLocalDateKey(cursor))) {
+      return 0;
+    }
+  }
+
+  let streak = 0;
+  while (activeDateKeys.has(getLocalDateKey(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+};
+
+const buildWeekDays = (referenceDate: Date) => {
+  const year = referenceDate.getFullYear();
+  const month = referenceDate.getMonth();
+  const date = referenceDate.getDate();
+  const dayOfWeek = referenceDate.getDay();
+  const offsetToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const todayKey = getLocalDateKey(referenceDate);
+
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(year, month, date + offsetToMonday + i);
+    const key = getLocalDateKey(d);
+    return {
+      key,
+      dayLabel: SHORT_DAYS[d.getDay()],
+      dayNum: d.getDate(),
+      isToday: key === todayKey,
+      fullLabel: FULL_DAYS[d.getDay()] + ', ' + MONTHS[d.getMonth()] + ' ' + d.getDate(),
+    };
+  });
+};
+
+const LotusWatermark = ({
+  color,
+  pulseAnim,
+}: {
+  color: string;
+  pulseAnim: Animated.Value;
+}) => (
+  <Animated.View
+    pointerEvents="none"
+    style={[
+      styles.lotusWatermark,
+      {
+        opacity: pulseAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.65, 1],
+        }),
+        transform: [
+          {
+            scale: pulseAnim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0.96, 1.05],
+            }),
+          },
+        ],
+      },
+    ]}
+  >
+    <Svg width={72} height={44} viewBox="0 0 68 42">
+      <Path
+        d="M34 6 C28 15, 27 25, 34 36 C41 25, 40 15, 34 6 Z"
+        fill={color}
+        opacity={0.22}
+      />
+      <Path
+        d="M34 36 C22 33, 13 24, 11 12 C21 15, 29 23, 34 36 Z"
+        fill={color}
+        opacity={0.16}
+      />
+      <Path
+        d="M34 36 C46 33, 55 24, 57 12 C47 15, 39 23, 34 36 Z"
+        fill={color}
+        opacity={0.16}
+      />
+      <Path
+        d="M34 37 C19 37, 8 31, 4 22 C14 23, 25 28, 34 37 Z"
+        fill={color}
+        opacity={0.12}
+      />
+      <Path
+        d="M34 37 C49 37, 60 31, 64 22 C54 23, 43 28, 34 37 Z"
+        fill={color}
+        opacity={0.12}
+      />
+    </Svg>
+  </Animated.View>
 );
 
 export default function HomeScreen({ navigation }: any) {
-  const { COLORS, isDark, toggleTheme } = useTheme();
-  const [dailyQuote, setDailyQuote] = useState(QUOTES[0]);
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const { COLORS, CARD_SHADOW, isDark, toggleTheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
 
-  const slideAnim = useRef(new Animated.Value(0)).current; 
-  const animHeader = useRef(new Animated.Value(0)).current;
-  const animDate = useRef(new Animated.Value(0)).current;
-  const animCalendar = useRef(new Animated.Value(0)).current;
-  const animQuote = useRef(new Animated.Value(0)).current;
-  const animRoutine = useRef(new Animated.Value(0)).current;
-  const animBento = useRef(new Animated.Value(0)).current;
+  const [dailyQuote, setDailyQuote] = useState(QUOTES[0]);
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [progressData, setProgressData] = useState<DailyProgressData>({
+    moodCompletedToday: false,
+    todayMoodLabel: null,
+    breathingSessionsToday: 0,
+    streakDays: 0,
+    hasAnyHistory: false,
+    isLoaded: false,
+  });
+
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const animHeader = useRef(new Animated.Value(1)).current;
+  const animCalendar = useRef(new Animated.Value(1)).current;
+  const animQuote = useRef(new Animated.Value(1)).current;
+  const animCheckIn = useRef(new Animated.Value(1)).current;
+  const animProgress = useRef(new Animated.Value(1)).current;
+  const animFeatures = useRef(new Animated.Value(1)).current;
   const themeSwitchAnim = useRef(new Animated.Value(isDark ? 1 : 0)).current;
+  const lotusPulseAnim = useRef(new Animated.Value(0.5)).current;
+  const todayCapsuleScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) setReduceMotion(enabled);
+      })
+      .catch(() => {});
+
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      (enabled) => setReduceMotion(enabled)
+    );
+    return () => {
+      mounted = false;
+      subscription?.remove?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    themeSwitchAnim.setValue(isDark ? 1 : 0);
+  }, [isDark, themeSwitchAnim]);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      lotusPulseAnim.setValue(0.75);
+      return;
+    }
+
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(lotusPulseAnim, {
+          toValue: 1,
+          duration: 2400,
+          useNativeDriver: true,
+        }),
+        Animated.timing(lotusPulseAnim, {
+          toValue: 0,
+          duration: 2400,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+
+    return () => loop.stop();
+  }, [lotusPulseAnim, reduceMotion]);
+
+  const loadDashboardData = useCallback(async (now: Date) => {
+    try {
+      const todayKey = getLocalDateKey(now);
+      const utcTodayKey = getUtcDateKey(now);
+      const todayDateStr = now.toDateString();
+
+      const [
+        storedQuoteDate,
+        storedQuoteText,
+        storedCheckinsRaw,
+        storedBreatheRaw,
+      ] = await AsyncStorage.multiGet([
+        'equinox_quote_date',
+        'equinox_quote_text',
+        'equinox_checkins',
+        'equinox_breathe_history',
+      ]);
+
+      const quoteDate = storedQuoteDate[1];
+      const quoteText = storedQuoteText[1];
+      if (quoteDate === todayDateStr && quoteText) {
+        setDailyQuote(quoteText);
+      } else {
+        const newQuote = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+        setDailyQuote(newQuote);
+        await AsyncStorage.multiSet([
+          ['equinox_quote_date', todayDateStr],
+          ['equinox_quote_text', newQuote],
+        ]);
+      }
+
+      const activeDateKeys = new Set<string>();
+      let moodCompletedToday = false;
+      let todayMoodLabel: string | null = null;
+      let hasAnyHistory = false;
+
+      if (storedCheckinsRaw[1]) {
+        const parsedCheckins = JSON.parse(storedCheckinsRaw[1]);
+        if (Array.isArray(parsedCheckins) && parsedCheckins.length > 0) {
+          hasAnyHistory = true;
+          const moodRecords = parsedCheckins.filter(
+            (r: any) => r && r.type !== 'photo' && r.date
+          );
+
+          moodRecords.forEach((record: any) => {
+            const parsedDate = new Date(record.date);
+            if (!isNaN(parsedDate.getTime())) {
+              const key = getLocalDateKey(parsedDate);
+              activeDateKeys.add(key);
+              if (key === todayKey) {
+                moodCompletedToday = true;
+                if (typeof record.mood === 'number' && record.mood >= 1 && record.mood <= 5) {
+                  todayMoodLabel = MOOD_LABELS[record.mood - 1];
+                }
+              }
+            }
+          });
+        }
+      }
+
+      let breathingSessionsToday = 0;
+      if (storedBreatheRaw[1]) {
+        const parsedHistory = JSON.parse(storedBreatheRaw[1]);
+        if (parsedHistory && typeof parsedHistory === 'object') {
+          Object.entries(parsedHistory).forEach(([dateKey, count]) => {
+            const numericCount = Number(count) || 0;
+            if (numericCount > 0) {
+              hasAnyHistory = true;
+              activeDateKeys.add(dateKey);
+            }
+          });
+
+          const localCount = Number(parsedHistory[todayKey]) || 0;
+          const utcCount =
+            utcTodayKey !== todayKey ? Number(parsedHistory[utcTodayKey]) || 0 : 0;
+          breathingSessionsToday = Math.max(localCount, utcCount);
+        }
+      }
+
+      const streakDays = computeActivityStreak(activeDateKeys, now);
+
+      setProgressData({
+        moodCompletedToday,
+        todayMoodLabel,
+        breathingSessionsToday,
+        streakDays,
+        hasAnyHistory,
+        isLoaded: true,
+      });
+    } catch (error) {
+      console.error('Failed to load Home dashboard data:', error);
+      setProgressData((prev) => ({ ...prev, isLoaded: true }));
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      setCurrentDate(new Date());
-      const startX = globalNavDirection === 'right' ? width * 0.15 : -width * 0.15;
-      
+      const now = new Date();
+      setCurrentDate(now);
+      loadDashboardData(now);
+
+      if (reduceMotion) {
+        slideAnim.setValue(0);
+        todayCapsuleScale.setValue(1);
+        [animHeader, animCalendar, animQuote, animCheckIn, animProgress, animFeatures].forEach(
+          (a) => a.setValue(1)
+        );
+        return;
+      }
+
+      const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
       slideAnim.setValue(startX);
-      [animHeader, animDate, animCalendar, animQuote, animRoutine, animBento].forEach(a => a.setValue(0));
-      
+      todayCapsuleScale.setValue(0.88);
+      [animHeader, animCalendar, animQuote, animCheckIn, animProgress, animFeatures].forEach(
+        (a) => a.setValue(0)
+      );
+
       Animated.parallel([
-        Animated.spring(slideAnim, { toValue: 0, friction: 8, tension: 50, useNativeDriver: true }),
-        Animated.stagger(50, [
-          Animated.spring(animHeader, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
-          Animated.spring(animDate, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
-          Animated.spring(animCalendar, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
-          Animated.spring(animQuote, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
-          Animated.spring(animRoutine, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
-          Animated.spring(animBento, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
-        ])
+        Animated.spring(slideAnim, {
+          toValue: 0,
+          friction: 8.5,
+          tension: 70,
+          useNativeDriver: true,
+        }),
+        Animated.stagger(42, [
+          Animated.spring(animHeader, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+          Animated.spring(animCalendar, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+          Animated.spring(animQuote, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+          Animated.spring(animCheckIn, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+          Animated.spring(animProgress, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+          Animated.spring(animFeatures, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.delay(140),
+          Animated.spring(todayCapsuleScale, {
+            toValue: 1,
+            friction: 5.5,
+            tension: 120,
+            useNativeDriver: true,
+          }),
+        ]),
       ]).start();
-    }, [])
+    }, [
+      loadDashboardData,
+      reduceMotion,
+      width,
+      slideAnim,
+      todayCapsuleScale,
+      animHeader,
+      animCalendar,
+      animQuote,
+      animCheckIn,
+      animProgress,
+      animFeatures,
+    ])
   );
-
-  useEffect(() => {
-    const initializeHome = async () => {
-      try {
-        const todayStr = new Date().toDateString();
-        const storedQuoteDate = await AsyncStorage.getItem('equinox_quote_date');
-        const storedQuoteText = await AsyncStorage.getItem('equinox_quote_text');
-
-        if (storedQuoteDate === todayStr && storedQuoteText) setDailyQuote(storedQuoteText);
-        else {
-          const newQuote = QUOTES[Math.floor(Math.random() * QUOTES.length)];
-          setDailyQuote(newQuote);
-          await AsyncStorage.setItem('equinox_quote_date', todayStr);
-          await AsyncStorage.setItem('equinox_quote_text', newQuote);
-        }
-      } catch (error) { console.error(error); }
-    };
-    initializeHome();
-  }, []);
 
   const handleThemeToggle = (e: any) => {
     const { pageX, pageY } = e.nativeEvent;
     toggleTheme(pageX, pageY);
-    Animated.sequence([
-      Animated.timing(themeSwitchAnim, { toValue: isDark ? 0.5 : 0.5, duration: 150, useNativeDriver: true }),
-      Animated.timing(themeSwitchAnim, { toValue: isDark ? 0 : 1, duration: 200, useNativeDriver: true })
-    ]).start();
+
+    if (!reduceMotion) {
+      Animated.sequence([
+        Animated.timing(themeSwitchAnim, { toValue: 0.5, duration: 120, useNativeDriver: true }),
+        Animated.timing(themeSwitchAnim, {
+          toValue: isDark ? 0 : 1,
+          duration: 180,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
   };
 
-  const formattedFullDate = `${FULL_DAYS[currentDate.getDay()]}, ${MONTHS[currentDate.getMonth()]} ${currentDate.getDate()}`;
-  const mondayDate = new Date(currentDate);
-  mondayDate.setDate(currentDate.getDate() - (currentDate.getDay() === 0 ? 6 : currentDate.getDay() - 1));
+  const formattedFullDate = useMemo(
+    () =>
+      FULL_DAYS[currentDate.getDay()] +
+      ', ' +
+      MONTHS[currentDate.getMonth()] +
+      ' ' +
+      currentDate.getDate(),
+    [currentDate]
+  );
 
-  const weekDays = Array.from({ length: 7 }).map((_, i) => {
-    const d = new Date(mondayDate);
-    d.setDate(mondayDate.getDate() + i);
-    return { id: d.toISOString(), dayLabel: SHORT_DAYS[d.getDay()], dayNum: d.getDate(), isToday: d.toDateString() === currentDate.toDateString() };
-  });
+  const weekDays = useMemo(() => buildWeekDays(currentDate), [currentDate]);
 
-  const getSlideStyle = (animValue: Animated.Value, translateYOffset = 25) => ({
+  const getEntranceStyle = (animValue: Animated.Value, offset = 14) => ({
     opacity: animValue,
-    transform: [{ translateY: animValue.interpolate({ inputRange: [0, 1], outputRange: [translateYOffset, 0] }) }]
+    transform: [
+      {
+        translateY: animValue.interpolate({
+          inputRange: [0, 1],
+          outputRange: [offset, 0],
+        }),
+      },
+      {
+        scale: animValue.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.985, 1],
+        }),
+      },
+    ],
   });
 
-  const switchRotate = themeSwitchAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] });
-  const switchScale = themeSwitchAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.6, 1] });
+  const switchRotate = themeSwitchAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '180deg'],
+  });
+  const switchScale = themeSwitchAnim.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [1, 0.72, 1],
+  });
+
+  const topPadding = Math.max(insets.top + 12, 24);
+  const bottomPadding = Math.max(insets.bottom, 12) + 118;
 
   return (
     <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
-      <View style={[styles.ambientGlow, { backgroundColor: isDark ? 'rgba(25, 207, 240, 0.15)' : 'rgba(8, 126, 245, 0.15)' }]} />
+      <AmbientBackground />
 
-      <Animated.ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} style={{ flex: 1, transform: [{ translateX: slideAnim }] }}>
-        
-        <Animated.View style={[styles.topHeader, getSlideStyle(animHeader, 15)]}>
-          <Image source={require('../assets/Equinox Logo.png')} style={styles.headerLogo} resizeMode="contain" />
-          
-          <TouchableOpacity onPress={handleThemeToggle} style={[styles.profileBtn, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }]} activeOpacity={1}>
-             <Animated.View style={{ transform: [{ rotate: switchRotate }, { scale: switchScale }] }}>
-                <Feather name={isDark ? "moon" : "sun"} size={22} color={COLORS.accentAmber} />
-             </Animated.View>
+      <Animated.ScrollView
+        style={[styles.scrollView, { transform: [{ translateX: slideAnim }] }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingTop: topPadding, paddingBottom: bottomPadding },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Animated.View style={[styles.topHeader, getEntranceStyle(animHeader, 8)]}>
+          <View style={[styles.logoShadowWrap, !isDark && styles.logoShadowLight]}>
+            <Image
+              source={require('../assets/Equinox Logo.png')}
+              style={styles.headerLogo}
+              resizeMode="contain"
+              accessibilityLabel="Equinox logo"
+            />
+          </View>
+
+          <TouchableOpacity
+            onPress={handleThemeToggle}
+            style={[
+              styles.themeBtn,
+              CARD_SHADOW,
+              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+            ]}
+            activeOpacity={0.78}
+            accessibilityRole="button"
+            accessibilityLabel={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          >
+            <Animated.View
+              style={{ transform: [{ rotate: switchRotate }, { scale: switchScale }] }}
+            >
+              <Feather
+                name={isDark ? 'moon' : 'sun'}
+                size={20}
+                color={isDark ? COLORS.accentAmber : COLORS.primaryAccent}
+              />
+            </Animated.View>
           </TouchableOpacity>
         </Animated.View>
 
-        <View style={styles.calendarSection}>
-          <Animated.View style={getSlideStyle(animDate)}>
-             <Text style={[styles.todayText, { color: COLORS.textPrimary }]}>Today</Text>
-             <Text style={[styles.fullDateText, { color: COLORS.accentAmber }]}>{formattedFullDate}</Text>
+        <Animated.View style={[styles.calendarSection, getEntranceStyle(animCalendar, 10)]}>
+          <View style={styles.dateHeaderCenter}>
+            <Text
+              style={[styles.todayText, { color: COLORS.textPrimary }]}
+              accessibilityRole="header"
+              maxFontSizeMultiplier={1.3}
+            >
+              Today
+            </Text>
+            <Text
+              style={[
+                styles.fullDateText,
+                { color: isDark ? COLORS.accentAmber : COLORS.primaryAccent },
+              ]}
+              maxFontSizeMultiplier={1.25}
+            >
+              {formattedFullDate}
+            </Text>
+          </View>
+
+          <View
+            style={styles.weekStrip}
+            accessibilityRole="summary"
+            accessibilityLabel={'Current week calendar. Today is ' + formattedFullDate}
+          >
+            {weekDays.map((day) => {
+              const DayWrapper = day.isToday ? Animated.View : View;
+              const capsuleAnimStyle = day.isToday
+                ? { transform: [{ scale: todayCapsuleScale }] }
+                : undefined;
+
+              return (
+                <DayWrapper
+                  key={day.key}
+                  accessible
+                  accessibilityLabel={day.isToday ? 'Today, ' + day.fullLabel : day.fullLabel}
+                  style={[
+                    styles.dayCol,
+                    day.isToday && [
+                      styles.todayCapsule,
+                      isDark ? styles.todayCapsuleDark : styles.todayCapsuleLight,
+                    ],
+                    capsuleAnimStyle,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dayLabel,
+                      { color: day.isToday ? COLORS.textPrimary : COLORS.textSecondary },
+                    ]}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.15}
+                  >
+                    {day.dayLabel}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.dayNum,
+                      {
+                        color: day.isToday ? COLORS.primaryAccent : COLORS.textPrimary,
+                        fontFamily: day.isToday ? 'Manrope_800ExtraBold' : 'Manrope_700Bold',
+                      },
+                    ]}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.15}
+                  >
+                    {day.dayNum}
+                  </Text>
+                </DayWrapper>
+              );
+            })}
+          </View>
+        </Animated.View>
+
+        <Animated.View style={[styles.sectionGap, getEntranceStyle(animQuote, 12)]}>
+          <LinearGradient
+            colors={
+              isDark
+                ? (['#10264C', '#0D1F40'] as const)
+                : (['#FFFFFF', '#F2F7FF'] as const)
+            }
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[
+              styles.quoteCard,
+              CARD_SHADOW,
+              { borderColor: COLORS.border },
+            ]}
+            accessible
+            accessibilityLabel={'Daily mindfulness quote: ' + dailyQuote}
+          >
+            <LotusWatermark
+              color={isDark ? COLORS.accentCyan : COLORS.primaryAccent}
+              pulseAnim={lotusPulseAnim}
+            />
+
+            <View style={styles.quoteTopRow}>
+              <Feather name="message-square" size={14} color={COLORS.accentAmber} />
+              <Text
+                style={[styles.quoteTag, { color: COLORS.primaryAccent }]}
+                maxFontSizeMultiplier={1.2}
+              >
+                DAILY MINDFULNESS
+              </Text>
+            </View>
+
+            <Text
+              style={[styles.quoteText, { color: COLORS.textPrimary }]}
+              maxFontSizeMultiplier={1.35}
+            >
+              “{dailyQuote}”
+            </Text>
+          </LinearGradient>
+        </Animated.View>
+
+        <Animated.View style={getEntranceStyle(animProgress, 12)}>
+          <DailyProgressRow data={progressData} />
+        </Animated.View>
+
+        {progressData.isLoaded && !progressData.moodCompletedToday && (
+          <Animated.View style={[styles.sectionGap, getEntranceStyle(animCheckIn, 12)]}>
+            <PressableCard
+              onPress={() => navigation.navigate('CheckIn')}
+              reduceMotion={reduceMotion}
+              accessibilityLabel="Daily Mood Check-in. Track your emotional state and triggers."
+              accessibilityHint="Opens the daily mood check-in flow"
+            >
+              <LinearGradient
+                colors={
+                  isDark
+                    ? (['#0E2952', '#0A1C38'] as const)
+                    : (['#FFFFFF', '#EEF5FF'] as const)
+                }
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[
+                  styles.primaryCard,
+                  CARD_SHADOW,
+                  isDark ? styles.primaryCardGlowDark : styles.primaryCardGlowLight,
+                ]}
+              >
+                <View style={styles.primaryCardRow}>
+                  <View
+                    style={[
+                      styles.primaryIconContainer,
+                      {
+                        backgroundColor: COLORS.accentSoft,
+                        borderColor: COLORS.accentSoftBorder,
+                      },
+                    ]}
+                  >
+                    <Feather name="smile" size={24} color={COLORS.primaryAccent} />
+                  </View>
+
+                  <View style={styles.primaryTextCol}>
+                    <Text
+                      style={[styles.primaryTitle, { color: COLORS.textPrimary }]}
+                      maxFontSizeMultiplier={1.25}
+                    >
+                      Daily Mood Check-in
+                    </Text>
+                    <Text
+                      style={[styles.primaryDesc, { color: COLORS.textSecondary }]}
+                      maxFontSizeMultiplier={1.25}
+                    >
+                      Track your emotional state and triggers
+                    </Text>
+                  </View>
+
+                  <Feather
+                    name="chevron-right"
+                    size={22}
+                    color={isDark ? COLORS.textPrimary : COLORS.primaryAccent}
+                  />
+                </View>
+              </LinearGradient>
+            </PressableCard>
           </Animated.View>
-          
-          <Animated.View style={[styles.weekRow, getSlideStyle(animCalendar)]}>
-            {weekDays.map((day) => (
-              <View key={day.id} style={[styles.dayCol, day.isToday && { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border, borderWidth: 1 }]}>
-                <Text style={[styles.dayLabel, { color: COLORS.textMuted }, day.isToday && { color: COLORS.textPrimary }]}>{day.dayLabel}</Text>
-                <Text style={[styles.dayNum, { color: COLORS.textSecondary }, day.isToday && { color: COLORS.accentCyan, fontFamily: 'Manrope_800ExtraBold' }]}>{day.dayNum}</Text>
+        )}
+
+        <Animated.View style={[styles.featureGrid, getEntranceStyle(animFeatures, 12)]}>
+          <PressableCard
+            onPress={() => navigation.navigate('Trend')}
+            reduceMotion={reduceMotion}
+            style={styles.featureCardWrapper}
+            accessibilityLabel="Insights. Weekly Progress."
+            accessibilityHint="Opens mood analytics and history"
+          >
+            <LinearGradient
+              colors={COLORS.insightsGradient}
+              start={{ x: 0.2, y: 0 }}
+              end={{ x: 0.8, y: 1 }}
+              style={[
+                styles.featureCard,
+                CARD_SHADOW,
+                { borderColor: COLORS.border },
+              ]}
+            >
+              <View style={styles.featureTopRow}>
+                <Feather name="bar-chart-2" size={22} color={COLORS.accentAmber} />
+                <Text
+                  style={[styles.featureTitle, { color: COLORS.textPrimary }]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  Insights
+                </Text>
               </View>
-            ))}
-          </Animated.View>
-        </View>
 
-        <Animated.View style={[styles.quoteCard, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }, getSlideStyle(animQuote)]}>
-          <Text style={[styles.quoteTag, { color: COLORS.accentCyan }]}>DAILY MINDFULNESS</Text>
-          <Text style={[styles.quoteText, { color: COLORS.textPrimary }]}>"{dailyQuote}"</Text>
-        </Animated.View>
-
-        <Animated.View style={getSlideStyle(animRoutine)}>
-          <TouchableOpacity style={[styles.routineCard, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }]} onPress={() => navigation.navigate('CheckIn')}>
-            <View style={styles.routineInfo}>
-              <GlassIcon name="smile" color={COLORS.accentCyan} size={22} isDarkTheme={isDark} />
-              <View style={styles.routineTextCol}>
-                <Text style={[styles.routineTitle, { color: COLORS.textPrimary }]}>Daily Mood Check-in</Text>
-                <Text style={[styles.routineDesc, { color: COLORS.textSecondary }]}>Track your emotional state and triggers</Text>
+              <View style={styles.featureBottomRow}>
+                <Text
+                  style={[styles.featureSubtitle, { color: COLORS.textSecondary }]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  Weekly Progress
+                </Text>
+                <Feather
+                  name="chevron-right"
+                  size={18}
+                  color={isDark ? COLORS.textSecondary : COLORS.primaryAccent}
+                />
               </View>
-            </View>
-            <Feather name="chevron-right" size={24} color={COLORS.textMuted} />
-          </TouchableOpacity>
+            </LinearGradient>
+          </PressableCard>
+
+          <PressableCard
+            onPress={() => navigation.navigate('Breathe')}
+            reduceMotion={reduceMotion}
+            style={styles.featureCardWrapper}
+            accessibilityLabel="Breathing. 60 Sec."
+            accessibilityHint="Starts a guided breathing session"
+          >
+            <LinearGradient
+              colors={
+                isDark
+                  ? (['#11274D', '#0C1D3B'] as const)
+                  : COLORS.breathingGradient
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[
+                styles.featureCard,
+                isDark ? CARD_SHADOW : styles.breathingShadowLight,
+                {
+                  borderColor: isDark ? COLORS.border : COLORS.breathingBorder,
+                },
+              ]}
+            >
+              <View style={styles.featureTopRow}>
+                <Feather
+                  name="wind"
+                  size={22}
+                  color={isDark ? COLORS.accentAmber : '#FFFFFF'}
+                />
+                <Text
+                  style={[
+                    styles.featureTitle,
+                    { color: isDark ? COLORS.textPrimary : '#FFFFFF' },
+                  ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  Breathing
+                </Text>
+              </View>
+
+              <View style={styles.featureBottomRow}>
+                <Text
+                  style={[
+                    styles.breathingDurationText,
+                    { color: isDark ? COLORS.textPrimary : '#FFFFFF' },
+                  ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  60 Sec
+                </Text>
+                <Feather
+                  name="chevron-right"
+                  size={18}
+                  color={isDark ? COLORS.textSecondary : '#FFFFFF'}
+                />
+              </View>
+            </LinearGradient>
+          </PressableCard>
         </Animated.View>
-
-        <Animated.View style={[styles.bentoGrid, getSlideStyle(animBento)]}>
-          <TouchableOpacity style={[styles.bentoTile, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border, borderWidth: 1 }]} onPress={() => navigation.navigate('Trend')}>
-            <View style={styles.tileHeader}>
-              <GlassIcon name="bar-chart-2" color={COLORS.accentAmber} size={18} isDarkTheme={isDark} />
-              <Text style={[styles.tileTitleLight, { color: COLORS.textPrimary }]}>Insights</Text>
-            </View>
-            <Text style={[styles.tileValueLight, { color: COLORS.textPrimary }]}>Analytics</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={[styles.bentoTile, { backgroundColor: COLORS.accentElectricBlue, ...SHADOWS.glowCyan }]} onPress={() => navigation.navigate('Breathe')}>
-            <View style={styles.tileHeader}>
-              <GlassIcon name="wind" color="#FFFFFF" size={18} isDarkTheme={isDark} />
-              <Text style={[styles.tileTitleLight, { color: '#FFFFFF' }]}>Breathing</Text>
-            </View>
-            <Text style={[styles.tileValueLight, { color: '#FFFFFF' }]}>60 Sec</Text>
-          </TouchableOpacity>
-        </Animated.View>
-
       </Animated.ScrollView>
     </LinearGradient>
   );
@@ -185,30 +800,226 @@ export default function HomeScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  ambientGlow: { position: 'absolute', top: -50, right: -50, width: 250, height: 250, borderRadius: 125, filter: 'blur(40px)', opacity: 0.8, zIndex: 0 },
-  scrollContent: { padding: 24, paddingTop: 60, paddingBottom: 130 },
-  topHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, paddingHorizontal: 5 },
-  headerLogo: { width: 50, height: 50, borderRadius: 12 },
-  profileBtn: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
-  calendarSection: { marginBottom: 32 },
-  todayText: { fontSize: 24, fontFamily: 'Manrope_700Bold', marginBottom: 4, textAlign: 'center' },
-  fullDateText: { fontSize: 11, fontFamily: 'Manrope_800ExtraBold', letterSpacing: 1.5, marginBottom: 20, textTransform: 'uppercase', textAlign: 'center' },
-  weekRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', paddingHorizontal: 0 },
-  dayCol: { alignItems: 'center', paddingVertical: 10, paddingHorizontal: 8, borderRadius: RADIUS.md },
-  dayLabel: { fontSize: 12, fontFamily: 'Manrope_600SemiBold', marginBottom: 6 },
-  dayNum: { fontSize: 16, fontFamily: 'Manrope_700Bold' },
-  quoteCard: { borderRadius: RADIUS.lg, padding: 24, marginBottom: 24, borderWidth: 1, ...SHADOWS.subtle },
-  quoteTag: { fontSize: 10, fontFamily: 'Manrope_800ExtraBold', letterSpacing: 1.5, marginBottom: 8 },
-  quoteText: { fontSize: 16, fontFamily: 'Manrope_600SemiBold', lineHeight: 24, fontStyle: 'italic' },
-  routineCard: { flexDirection: 'row', borderRadius: RADIUS.lg, padding: 20, marginBottom: 24, alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, ...SHADOWS.subtle },
-  routineInfo: { flexDirection: 'row', alignItems: 'center', gap: 15, flex: 1, paddingRight: 10 },
-  glassIconContainer: { width: 44, height: 44, borderRadius: 16, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
-  routineTextCol: { flex: 1, justifyContent: 'center' },
-  routineTitle: { fontSize: 16, fontFamily: 'Manrope_700Bold', marginBottom: 4 },
-  routineDesc: { fontSize: 12, fontFamily: 'Manrope_500Medium' },
-  bentoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 15, justifyContent: 'space-between' },
-  bentoTile: { width: '47.5%', borderRadius: RADIUS.lg, padding: 20, height: 140, justifyContent: 'space-between', ...SHADOWS.subtle },
-  tileHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  tileTitleLight: { fontSize: 14, fontFamily: 'Manrope_700Bold' },
-  tileValueLight: { fontSize: 20, fontFamily: 'Manrope_800ExtraBold' },
+  scrollView: { flex: 1 },
+  scrollContent: {
+    paddingHorizontal: SPACING.md + 4,
+  },
+  topHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  logoShadowWrap: {
+    borderRadius: 13,
+  },
+  logoShadowLight: {
+    shadowColor: '#071039',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  headerLogo: {
+    width: 44,
+    height: 44,
+    borderRadius: 13,
+  },
+  themeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  calendarSection: {
+    marginBottom: 16,
+  },
+  dateHeaderCenter: {
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  todayText: {
+    fontSize: 28,
+    fontFamily: 'Manrope_800ExtraBold',
+    marginBottom: 3,
+  },
+  fullDateText: {
+    fontSize: 11,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+  },
+  weekStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  dayCol: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    borderRadius: RADIUS.pill,
+    minHeight: 62,
+  },
+  todayCapsule: {
+    borderWidth: 1.5,
+  },
+  todayCapsuleDark: {
+    backgroundColor: 'rgba(25, 207, 240, 0.10)',
+    borderColor: '#19CFF0',
+    shadowColor: '#19CFF0',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  todayCapsuleLight: {
+    backgroundColor: '#EAF3FF',
+    borderColor: '#087EF5',
+    shadowColor: '#087EF5',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  dayLabel: {
+    fontSize: 11,
+    fontFamily: 'Manrope_600SemiBold',
+    marginBottom: 5,
+  },
+  dayNum: {
+    fontSize: 16,
+  },
+  sectionGap: {
+    marginBottom: 16,
+  },
+  quoteCard: {
+    borderRadius: RADIUS.lg,
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  lotusWatermark: {
+    position: 'absolute',
+    right: 12,
+    bottom: 6,
+  },
+  quoteTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  quoteTag: {
+    fontSize: 10,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 1.4,
+  },
+  quoteText: {
+    fontSize: 16,
+    fontFamily: 'Manrope_600SemiBold',
+    lineHeight: 24,
+    fontStyle: 'italic',
+    paddingRight: 28,
+  },
+  primaryCard: {
+    borderRadius: RADIUS.lg,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderWidth: 1.5,
+  },
+  primaryCardGlowDark: {
+    borderColor: 'rgba(25, 207, 240, 0.55)',
+    shadowColor: '#19CFF0',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 7,
+  },
+  primaryCardGlowLight: {
+    borderColor: 'rgba(8, 126, 245, 0.35)',
+    shadowColor: '#087EF5',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    elevation: 6,
+  },
+  primaryCardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  primaryIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  primaryTextCol: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  primaryTitle: {
+    fontSize: 17,
+    fontFamily: 'Manrope_800ExtraBold',
+    marginBottom: 3,
+  },
+  primaryDesc: {
+    fontSize: 12,
+    fontFamily: 'Manrope_500Medium',
+    lineHeight: 17,
+  },
+  featureGrid: {
+    flexDirection: 'row',
+    gap: 14,
+  },
+  featureCardWrapper: {
+    flex: 1,
+  },
+  featureCard: {
+    borderRadius: RADIUS.lg,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    minHeight: 112,
+    borderWidth: 1,
+    justifyContent: 'space-between',
+  },
+  breathingShadowLight: {
+    shadowColor: '#087EF5',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.28,
+    shadowRadius: 20,
+    elevation: 8,
+  },
+  featureTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  featureTitle: {
+    fontSize: 16,
+    fontFamily: 'Manrope_800ExtraBold',
+  },
+  featureBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    gap: 6,
+  },
+  featureSubtitle: {
+    fontSize: 12,
+    fontFamily: 'Manrope_500Medium',
+    flex: 1,
+  },
+  breathingDurationText: {
+    fontSize: 15,
+    fontFamily: 'Manrope_800ExtraBold',
+  },
 });

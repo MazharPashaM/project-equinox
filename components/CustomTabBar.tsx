@@ -1,58 +1,253 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Dimensions, Animated, Modal, Pressable, Image, TextInput } from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  Animated,
+  Modal,
+  Pressable,
+  Image,
+  TextInput,
+  LayoutChangeEvent,
+  AccessibilityInfo,
+} from 'react-native';
+import Reanimated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  interpolate,
+  Extrapolation,
+  SharedValue,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Feather } from '@expo/vector-icons';
 import { RADIUS, SHADOWS, useTheme } from '../theme';
 
-const { width } = Dimensions.get('window');
-const PADDING_HORIZONTAL = 20;
-const FAB_SIZE = 60;
-const GAP = 15;
-const PILL_WIDTH = width - (PADDING_HORIZONTAL * 2) - FAB_SIZE - GAP;
-const TAB_WIDTH = PILL_WIDTH / 4;
+const PADDING_HORIZONTAL = 18;
+const FAB_SIZE = 58;
+const GAP = 14;
+const PILL_HEIGHT = 68;
 
 export let globalNavDirection = 'right';
 
+interface TabButtonProps {
+  routeKey: string;
+  index: number;
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  isFocused: boolean;
+  activeIndex: SharedValue<number>;
+  activeTint: string;
+  inactiveTint: string;
+  onPress: () => void;
+}
+
+const TabButton: React.FC<TabButtonProps> = ({
+  index,
+  icon,
+  label,
+  isFocused,
+  activeIndex,
+  activeTint,
+  inactiveTint,
+  onPress,
+}) => {
+  const animatedContentStyle = useAnimatedStyle(() => {
+    const scale = interpolate(
+      activeIndex.value,
+      [index - 1, index, index + 1],
+      [0.96, 1.16, 0.96],
+      Extrapolation.CLAMP
+    );
+    return {
+      transform: [{ scale }],
+    };
+  });
+
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={styles.tabItem}
+      activeOpacity={0.8}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: isFocused }}
+      accessibilityLabel={label + ' tab'}
+    >
+      <Reanimated.View style={[styles.tabContent, animatedContentStyle]}>
+        <Feather
+          name={icon}
+          size={19}
+          color={isFocused ? activeTint : inactiveTint}
+          style={styles.tabIcon}
+        />
+        <Text
+          style={[
+            styles.tabLabel,
+            {
+              color: isFocused ? activeTint : inactiveTint,
+              fontFamily: isFocused ? 'Manrope_800ExtraBold' : 'Manrope_600SemiBold',
+            },
+          ]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.15}
+        >
+          {label}
+        </Text>
+      </Reanimated.View>
+    </TouchableOpacity>
+  );
+};
+
 export default function CustomTabBar({ state, navigation }: any) {
-  const { COLORS, isDark } = useTheme();
-  
+  const { COLORS, CARD_SHADOW, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoDesc, setPhotoDesc] = useState('');
-  
-  const slideAnim = useRef(new Animated.Value(state.index)).current;
+  const [pillWidth, setPillWidth] = useState(0);
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  // UI-thread Reanimated values for silky 60/120fps tab indicator
+  const activeIndex = useSharedValue(state.index);
+  const fromIndex = useSharedValue(state.index);
+  const toIndex = useSharedValue(state.index);
+  const tabWidthSV = useSharedValue(0);
+
+  // FAB & Quick-Log Menu animation
   const fabAnim = useRef(new Animated.Value(0)).current;
 
+  const routeCount = Math.max(state.routes.length, 1);
+  const tabWidth = pillWidth > 0 ? pillWidth / routeCount : 0;
+
   useEffect(() => {
-    Animated.spring(slideAnim, { toValue: state.index, useNativeDriver: true, friction: 7, tension: 45 }).start();
-  }, [state.index]);
+    tabWidthSV.value = tabWidth;
+  }, [tabWidth, tabWidthSV]);
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) setReduceMotion(enabled);
+      })
+      .catch(() => {});
+
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      (enabled) => setReduceMotion(enabled)
+    );
+    return () => {
+      mounted = false;
+      subscription?.remove?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    fromIndex.value = activeIndex.value;
+    toIndex.value = state.index;
+
+    if (reduceMotion) {
+      activeIndex.value = state.index;
+      return;
+    }
+
+    activeIndex.value = withSpring(state.index, {
+      damping: 18,
+      stiffness: 210,
+      mass: 0.72,
+    });
+  }, [state.index, reduceMotion, activeIndex, fromIndex, toIndex]);
+
+  const handlePillLayout = (e: LayoutChangeEvent) => {
+    const measuredWidth = e.nativeEvent.layout.width;
+    if (measuredWidth > 0 && measuredWidth !== pillWidth) {
+      setPillWidth(measuredWidth);
+    }
+  };
+
+  // Smooth UI-thread translation + single continuous squeeze/squash morph arc
+  const slidingContainerStyle = useAnimatedStyle(() => {
+    return {
+      transform: [{ translateX: activeIndex.value * tabWidthSV.value }],
+    };
+  });
+
+  const indicatorMorphStyle = useAnimatedStyle(() => {
+    const travel = Math.abs(toIndex.value - fromIndex.value);
+    const progress =
+      travel > 0.001
+        ? Math.min(Math.max(Math.abs(activeIndex.value - fromIndex.value) / travel, 0), 1)
+        : 1;
+
+    // 0 at start, 1 at exact midpoint of the glide, 0 on arrival
+    const morph = Math.sin(progress * Math.PI);
+    const scaleX = 1.15 + morph * 0.42;
+    const scaleY = 1.15 - morph * 0.22;
+
+    return {
+      transform: [{ scaleX }, { scaleY }],
+    };
+  });
 
   const toggleMenu = () => {
-    if (isMenuOpen) closeMenu();
-    else {
+    if (isMenuOpen) {
+      closeMenu();
+    } else {
       setModalVisible(true);
       setIsMenuOpen(true);
-      // Snappy spring animation matching the video reference
-      Animated.spring(fabAnim, { toValue: 1, useNativeDriver: false, friction: 7, tension: 70 }).start();
+      if (reduceMotion) {
+        fabAnim.setValue(1);
+      } else {
+        Animated.spring(fabAnim, {
+          toValue: 1,
+          useNativeDriver: true,
+          friction: 7,
+          tension: 70,
+        }).start();
+      }
     }
   };
 
   const closeMenu = (callback?: () => void) => {
     setIsMenuOpen(false);
-    if (callback) callback(); 
-    Animated.spring(fabAnim, { toValue: 0, useNativeDriver: false, friction: 8, tension: 70 }).start(() => setModalVisible(false));
+    if (callback) callback();
+    if (reduceMotion) {
+      fabAnim.setValue(0);
+      setModalVisible(false);
+    } else {
+      Animated.spring(fabAnim, {
+        toValue: 0,
+        useNativeDriver: true,
+        friction: 8,
+        tension: 70,
+      }).start(() => setModalVisible(false));
+    }
   };
 
   const handleAddPhoto = async () => {
     closeMenu();
-    let result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 });
-    if (!result.canceled) setPhotoUri(result.assets[0].uri);
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets?.[0]?.uri) {
+      setPhotoUri(result.assets[0].uri);
+    }
   };
 
   const savePhotoLog = async () => {
     try {
-      const newRecord = { type: 'photo', date: new Date().toISOString(), imageUri: photoUri, note: photoDesc };
+      const newRecord = {
+        type: 'photo',
+        date: new Date().toISOString(),
+        imageUri: photoUri,
+        note: photoDesc.trim(),
+      };
       const existingData = await AsyncStorage.getItem('equinox_checkins');
       const checkinsArray = existingData ? JSON.parse(existingData) : [];
       checkinsArray.push(newRecord);
@@ -60,129 +255,348 @@ export default function CustomTabBar({ state, navigation }: any) {
       setPhotoUri(null);
       setPhotoDesc('');
       navigation.navigate('Trend');
-    } catch (error) { console.error(error); }
+    } catch (error) {
+      console.error('Failed to save photo log:', error);
+    }
   };
 
-  // Tab Indicator Animation
-  const translateX = slideAnim.interpolate({ inputRange: [0, 1, 2, 3], outputRange: [0, TAB_WIDTH, TAB_WIDTH * 2, TAB_WIDTH * 3] });
-  const indicatorScaleX = slideAnim.interpolate({ inputRange: [0, 0.5, 1, 1.5, 2, 2.5, 3], outputRange: [1.25, 1.7, 1.25, 1.7, 1.25, 1.7, 1.25] });
-  const indicatorScaleY = slideAnim.interpolate({ inputRange: [0, 0.5, 1, 1.5, 2, 2.5, 3], outputRange: [1.25, 0.85, 1.25, 0.85, 1.25, 0.85, 1.25] });
-  
-  // + Button Animations
-  const fabRotate = fabAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '45deg'] });
-  const fabBgColor = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [COLORS.accentAmber, isDark ? '#23314A' : '#DDE4F0'] });
-  const fabIconColor = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [isDark ? COLORS.backgroundPrimary : '#FFFFFF', isDark ? '#FFFFFF' : '#14213D'] });
-  
-  // Pill Container Animations (Fades out when menu opens)
   const pillOpacity = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const pillScale = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.9] });
+  const fabRotate = fabAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '45deg'] });
+  const menuScale = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [0.05, 1] });
+  const menuTranslateY = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [80, 0] });
+  const menuTranslateX = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [44, 0] });
+  const backdropOpacity = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
-  // Glass Menu Pop-up Animations (Grows out from the button origin)
-  const menuScale = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [0.01, 1] });
-  const menuOpacity = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
-  const menuTranslateY = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [90, 0] });
-  const menuTranslateX = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [50, 0] });
-  
-  const overlayBg = fabAnim.interpolate({ 
-    inputRange: [0, 1], 
-    outputRange: [isDark ? 'rgba(7, 16, 57, 0)' : 'rgba(240, 244, 255, 0)', isDark ? 'rgba(7, 16, 57, 0.7)' : 'rgba(240, 244, 255, 0.7)'] 
-  });
+  const bottomOffset = Math.max(insets.bottom, 12) + 8;
 
-  const getIcon = (routeName: string, isFocused: boolean) => {
-    const tint = isFocused ? COLORS.accentAmber : COLORS.textMuted;
-    const baseIconColor = isDark ? 'FFFFFF' : '14213D';
+  const getTabMeta = (routeName: string): { icon: keyof typeof Feather.glyphMap; label: string } => {
     switch (routeName) {
-      case 'Home': return <Image source={{ uri: `https://img.icons8.com/ios-filled/50/${baseIconColor}/sun--v1.png` }} style={[styles.icon, { tintColor: tint }]} />;
-      case 'QuoteViewer': return <Image source={{ uri: `https://img.icons8.com/ios-filled/50/${baseIconColor}/quote.png` }} style={[styles.icon, { tintColor: tint }]} />;
-      case 'Trend': return <Image source={{ uri: `https://img.icons8.com/ios-filled/50/${baseIconColor}/line-chart.png` }} style={[styles.icon, { tintColor: tint }]} />;
-      case 'Profile': return <Image source={{ uri: `https://img.icons8.com/ios-filled/50/${baseIconColor}/layers.png` }} style={[styles.icon, { tintColor: tint }]} />;
+      case 'Home':
+        return { icon: 'home', label: 'Home' };
+      case 'QuoteViewer':
+        return { icon: 'message-circle', label: 'Quotes' };
+      case 'Trend':
+        return { icon: 'trending-up', label: 'Trend' };
+      case 'Profile':
+      default:
+        return { icon: 'layers', label: 'Profile' };
     }
   };
 
   return (
-    <View style={styles.container}>
-      
-      {/* Pop-up Menu Modal */}
-      <Modal visible={modalVisible} transparent animationType="none">
-        <Animated.View style={[styles.modalOverlay, { backgroundColor: overlayBg }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => closeMenu()} />
-          
-          <Animated.View style={[styles.actionMenuContainer, { 
-            opacity: menuOpacity, 
-            transform: [{ translateY: menuTranslateY }, { translateX: menuTranslateX }, { scale: menuScale }] 
-          }]}>
-            {/* Glassmorphic Panel Box */}
-            <View style={[styles.actionMenuGlass, { 
-              backgroundColor: isDark ? 'rgba(17, 35, 64, 0.75)' : 'rgba(255, 255, 255, 0.85)', 
-              borderColor: isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.1)' 
-            }]}>
-              
-              <TouchableOpacity style={[styles.actionGridItem, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)' }]} onPress={() => closeMenu(() => navigation.navigate('CheckIn'))}>
-                <Image source={{ uri: 'https://img.icons8.com/ios-filled/50/19CFF0/smiling.png' }} style={[styles.actionMenuIcon, { tintColor: COLORS.accentCyan }]} />
-                <Text style={[styles.actionMenuText, { color: COLORS.textPrimary }]}>Mood</Text>
+    <View style={[styles.container, { bottom: bottomOffset }]} pointerEvents="box-none">
+      {/* Quick Action Menu Modal */}
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="none"
+        onRequestClose={() => closeMenu()}
+      >
+        <View style={styles.modalRoot}>
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                opacity: backdropOpacity,
+                backgroundColor: isDark
+                  ? 'rgba(5, 11, 36, 0.65)'
+                  : 'rgba(7, 16, 57, 0.22)',
+              },
+            ]}
+          >
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => closeMenu()}
+              accessibilityRole="button"
+              accessibilityLabel="Close quick actions menu"
+            />
+          </Animated.View>
+
+          <Animated.View
+            style={[
+              styles.actionMenuContainer,
+              {
+                marginBottom: bottomOffset + PILL_HEIGHT + 14,
+                opacity: fabAnim,
+                transform: [
+                  { translateY: menuTranslateY },
+                  { translateX: menuTranslateX },
+                  { scale: menuScale },
+                ],
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.actionMenuCard,
+                CARD_SHADOW,
+                {
+                  backgroundColor: COLORS.surfaceCard,
+                  borderColor: COLORS.border,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.actionMenuHeader, { color: COLORS.textSecondary }]}
+                maxFontSizeMultiplier={1.2}
+              >
+                QUICK LOG
+              </Text>
+
+              <TouchableOpacity
+                style={[
+                  styles.actionMenuRow,
+                  {
+                    backgroundColor: COLORS.accentSoft,
+                    borderColor: COLORS.accentSoftBorder,
+                  },
+                ]}
+                activeOpacity={0.8}
+                onPress={() => closeMenu(() => navigation.navigate('CheckIn'))}
+                accessibilityRole="button"
+                accessibilityLabel="Log Mood Check-in"
+              >
+                <View
+                  style={[
+                    styles.actionIconWrap,
+                    {
+                      backgroundColor: isDark ? 'rgba(25, 207, 240, 0.16)' : '#FFFFFF',
+                    },
+                  ]}
+                >
+                  <Feather name="smile" size={18} color={COLORS.primaryAccent} />
+                </View>
+                <View style={styles.actionTextCol}>
+                  <Text
+                    style={[styles.actionTitle, { color: COLORS.textPrimary }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    Mood Check-in
+                  </Text>
+                  <Text
+                    style={[styles.actionSubtitle, { color: COLORS.textSecondary }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    Record feelings & triggers
+                  </Text>
+                </View>
               </TouchableOpacity>
-              
-              <TouchableOpacity style={[styles.actionGridItem, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)' }]} onPress={handleAddPhoto}>
-                <Image source={{ uri: 'https://img.icons8.com/ios-filled/50/087EF5/image.png' }} style={[styles.actionMenuIcon, { tintColor: COLORS.accentElectricBlue }]} />
-                <Text style={[styles.actionMenuText, { color: COLORS.textPrimary }]}>Photo</Text>
+
+              <TouchableOpacity
+                style={[
+                  styles.actionMenuRow,
+                  {
+                    backgroundColor: COLORS.surfaceElevated,
+                    borderColor: COLORS.border,
+                  },
+                ]}
+                activeOpacity={0.8}
+                onPress={handleAddPhoto}
+                accessibilityRole="button"
+                accessibilityLabel="Add Photo Memory"
+              >
+                <View
+                  style={[
+                    styles.actionIconWrap,
+                    {
+                      backgroundColor: isDark ? COLORS.amberSoft : '#FFFFFF',
+                    },
+                  ]}
+                >
+                  <Feather name="image" size={18} color={COLORS.accentAmber} />
+                </View>
+                <View style={styles.actionTextCol}>
+                  <Text
+                    style={[styles.actionTitle, { color: COLORS.textPrimary }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    Photo Memory
+                  </Text>
+                  <Text
+                    style={[styles.actionSubtitle, { color: COLORS.textSecondary }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    Attach an image to timeline
+                  </Text>
+                </View>
               </TouchableOpacity>
-              
             </View>
           </Animated.View>
-        </Animated.View>
+        </View>
       </Modal>
 
       {/* Photo Logging Modal */}
-      <Modal visible={!!photoUri} transparent animationType="slide">
-        <View style={[styles.photoModalOverlay, { backgroundColor: isDark ? 'rgba(7, 16, 57, 0.95)' : 'rgba(240, 244, 255, 0.95)' }]}>
-          <View style={[styles.photoFormBox, { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border }]}>
-             <Image source={{ uri: photoUri || '' }} style={styles.previewImage} />
-             <TextInput style={[styles.photoInput, { backgroundColor: COLORS.backgroundPrimary, color: COLORS.textPrimary }]} placeholder="Write a description..." placeholderTextColor={COLORS.textSecondary} value={photoDesc} onChangeText={setPhotoDesc} multiline autoFocus />
-             <View style={styles.photoActions}>
-               <TouchableOpacity onPress={() => setPhotoUri(null)}><Text style={[styles.cancelText, { color: COLORS.textSecondary }]}>Cancel</Text></TouchableOpacity>
-               <TouchableOpacity style={[styles.saveBtn, { backgroundColor: COLORS.accentElectricBlue }]} onPress={savePhotoLog}><Text style={[styles.saveBtnText, { color: '#FFF' }]}>Save Memory</Text></TouchableOpacity>
-             </View>
+      <Modal
+        visible={!!photoUri}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPhotoUri(null)}
+      >
+        <View
+          style={[
+            styles.photoModalOverlay,
+            {
+              backgroundColor: isDark
+                ? 'rgba(7, 16, 57, 0.92)'
+                : 'rgba(247, 250, 255, 0.94)',
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.photoFormBox,
+              CARD_SHADOW,
+              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+            ]}
+          >
+            <Image source={{ uri: photoUri || '' }} style={styles.previewImage} />
+            <TextInput
+              style={[
+                styles.photoInput,
+                {
+                  backgroundColor: COLORS.surfaceElevated,
+                  color: COLORS.textPrimary,
+                  borderColor: COLORS.border,
+                },
+              ]}
+              placeholder="Write a brief note about this moment..."
+              placeholderTextColor={COLORS.textMuted}
+              value={photoDesc}
+              onChangeText={setPhotoDesc}
+              multiline
+              autoFocus
+            />
+            <View style={styles.photoActions}>
+              <TouchableOpacity
+                onPress={() => setPhotoUri(null)}
+                style={styles.cancelBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel photo log"
+              >
+                <Text style={[styles.cancelText, { color: COLORS.textSecondary }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: COLORS.accentElectricBlue }]}
+                onPress={savePhotoLog}
+                accessibilityRole="button"
+                accessibilityLabel="Save photo memory"
+              >
+                <Text style={styles.saveBtnText}>Save Memory</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
 
-      {/* Main Tab Navigation Row */}
-      <View style={styles.navRow}>
-        
-        {/* Pills container fades and scales down when menu opens */}
-        <Animated.View style={[styles.pillContainer, { 
-          backgroundColor: COLORS.backgroundSecondary, borderColor: COLORS.border,
-          opacity: pillOpacity, transform: [{ scale: pillScale }] 
-        }]}>
-          <Animated.View style={[styles.slidingIndicator, { transform: [{ translateX }] }]}>
-             <Animated.View style={[styles.indicatorInner, { backgroundColor: COLORS.surfaceCard, borderColor: 'rgba(252, 163, 17, 0.4)', transform: [{ scaleX: indicatorScaleX }, { scaleY: indicatorScaleY }] }]} />
-          </Animated.View>
-          
+      {/* Main Bottom Bar Row */}
+      <View style={styles.navRow} accessibilityRole="tablist">
+        <Animated.View
+          onLayout={handlePillLayout}
+          style={[
+            styles.pillContainer,
+            CARD_SHADOW,
+            {
+              backgroundColor: COLORS.tabBarBg,
+              borderColor: COLORS.tabBarBorder,
+              opacity: pillOpacity,
+              transform: [{ scale: pillScale }],
+            },
+          ]}
+        >
+          {tabWidth > 0 && (
+            <Reanimated.View
+              pointerEvents="none"
+              style={[
+                styles.slidingIndicator,
+                { width: tabWidth },
+                slidingContainerStyle,
+              ]}
+            >
+              <Reanimated.View
+                style={[
+                  styles.indicatorInner,
+                  isDark ? SHADOWS.glowAmber : styles.indicatorShadowLight,
+                  {
+                    backgroundColor: COLORS.tabActiveBg,
+                    borderColor: COLORS.tabActiveBorder,
+                  },
+                  indicatorMorphStyle,
+                ]}
+              />
+            </Reanimated.View>
+          )}
+
           {state.routes.map((route: any, index: number) => {
             const isFocused = state.index === index;
+            const { icon, label } = getTabMeta(route.name);
+
             const onPress = () => {
               globalNavDirection = index > state.index ? 'right' : 'left';
-              const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-              if (!isFocused && !event.defaultPrevented) navigation.navigate(route.name);
+              const event = navigation.emit({
+                type: 'tabPress',
+                target: route.key,
+                canPreventDefault: true,
+              });
+              if (!isFocused && !event.defaultPrevented) {
+                navigation.navigate(route.name);
+              }
             };
-            const tabScale = slideAnim.interpolate({ inputRange: [index - 1, index, index + 1], outputRange: [1, 1.25, 1], extrapolate: 'clamp' });
 
             return (
-              <TouchableOpacity key={route.key} onPress={onPress} style={styles.tabItem} activeOpacity={0.8}>
-                <Animated.View style={[styles.tabContent, { transform: [{ scale: tabScale }] }]}>
-                  {getIcon(route.name, isFocused)}
-                  <Text style={[styles.tabLabel, { color: COLORS.textMuted }, isFocused && { color: COLORS.accentAmber, fontFamily: 'Manrope_800ExtraBold' }]}>{route.name === 'QuoteViewer' ? 'Quotes' : route.name}</Text>
-                </Animated.View>
-              </TouchableOpacity>
+              <TabButton
+                key={route.key}
+                routeKey={route.key}
+                index={index}
+                icon={icon}
+                label={label}
+                isFocused={isFocused}
+                activeIndex={activeIndex}
+                activeTint={COLORS.tabActiveTint}
+                inactiveTint={COLORS.tabInactiveTint}
+                onPress={onPress}
+              />
             );
           })}
         </Animated.View>
 
-        {/* FAB Button */}
-        <TouchableOpacity style={styles.fabButtonTouchable} onPress={toggleMenu} activeOpacity={1}>
-          <Animated.View style={[styles.fabButton, { backgroundColor: fabBgColor, transform: [{ rotate: fabRotate }] }]}>
-            <Animated.Text style={[styles.fabSymbol, { color: fabIconColor }]}>+</Animated.Text>
-          </Animated.View>
+        <TouchableOpacity
+          onPress={toggleMenu}
+          activeOpacity={0.88}
+          style={[
+            styles.fabShadow,
+            {
+              shadowColor: isMenuOpen ? COLORS.cardShadowColor : COLORS.fabShadowColor,
+              shadowOpacity: isMenuOpen ? 0.16 : isDark ? 0.34 : 0.36,
+            },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={isMenuOpen ? 'Close quick log menu' : 'Open quick log menu'}
+          accessibilityState={{ expanded: isMenuOpen }}
+        >
+          <LinearGradient
+            colors={
+              isMenuOpen
+                ? ([COLORS.surfaceCard, COLORS.surfaceElevated] as const)
+                : COLORS.fabGradient
+            }
+            start={{ x: 0.15, y: 0 }}
+            end={{ x: 0.85, y: 1 }}
+            style={[
+              styles.fabButton,
+              {
+                borderColor: isMenuOpen ? COLORS.border : 'rgba(255, 255, 255, 0.32)',
+              },
+            ]}
+          >
+            <Animated.View style={{ transform: [{ rotate: fabRotate }] }}>
+              <Feather
+                name="plus"
+                size={26}
+                color={isMenuOpen ? COLORS.textPrimary : COLORS.fabIconColor}
+              />
+            </Animated.View>
+          </LinearGradient>
         </TouchableOpacity>
       </View>
     </View>
@@ -190,35 +604,179 @@ export default function CustomTabBar({ state, navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { position: 'absolute', bottom: 25, left: PADDING_HORIZONTAL, right: PADDING_HORIZONTAL },
-  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pillContainer: { width: PILL_WIDTH, height: 68, borderRadius: RADIUS.pill, flexDirection: 'row', alignItems: 'center', borderWidth: 1, ...SHADOWS.subtle },
-  tabItem: { flex: 1, height: '100%', justifyContent: 'center', alignItems: 'center', zIndex: 2 },
-  tabContent: { alignItems: 'center', justifyContent: 'center' }, 
-  icon: { width: 22, height: 22, marginBottom: 4 },
-  tabLabel: { fontSize: 9, fontFamily: 'Manrope_600SemiBold' },
-  slidingIndicator: { position: 'absolute', width: TAB_WIDTH, height: '100%', justifyContent: 'center', alignItems: 'center', zIndex: 1 },
-  indicatorInner: { width: '75%', height: '75%', borderRadius: RADIUS.pill, borderWidth: 1, ...SHADOWS.glowAmber },
-  
-  fabButtonTouchable: { width: FAB_SIZE, height: FAB_SIZE, zIndex: 10 },
-  fabButton: { width: '100%', height: '100%', borderRadius: FAB_SIZE / 2, justifyContent: 'center', alignItems: 'center', ...SHADOWS.subtle },
-  fabSymbol: { fontSize: 32, fontFamily: 'Manrope_500Medium', marginTop: -2 },
-  
-  modalOverlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end', paddingRight: PADDING_HORIZONTAL },
-  actionMenuContainer: { marginBottom: 100, alignItems: 'flex-end', transformOrigin: 'bottom right' },
-  
-  // Replicating the grid panel from the video
-  actionMenuGlass: { borderRadius: RADIUS.lg, padding: 15, borderWidth: 1, flexDirection: 'row', gap: 12, ...SHADOWS.subtle },
-  actionGridItem: { width: 75, height: 75, borderRadius: RADIUS.md, justifyContent: 'center', alignItems: 'center' },
-  actionMenuText: { fontSize: 13, fontFamily: 'Manrope_700Bold', marginTop: 8 },
-  actionMenuIcon: { width: 26, height: 26 },
-  
-  photoModalOverlay: { flex: 1, justifyContent: 'center', padding: 20 },
-  photoFormBox: { borderRadius: RADIUS.lg, padding: 20, borderWidth: 1 },
-  previewImage: { width: '100%', height: 300, borderRadius: RADIUS.md, marginBottom: 15 },
-  photoInput: { padding: 15, borderRadius: RADIUS.md, height: 100, textAlignVertical: 'top', fontFamily: 'Manrope_500Medium', marginBottom: 20 },
-  photoActions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cancelText: { fontFamily: 'Manrope_700Bold', fontSize: 16, paddingLeft: 10 },
-  saveBtn: { paddingVertical: 12, paddingHorizontal: 25, borderRadius: RADIUS.pill },
-  saveBtnText: { fontFamily: 'Manrope_800ExtraBold' }
+  container: {
+    position: 'absolute',
+    left: PADDING_HORIZONTAL,
+    right: PADDING_HORIZONTAL,
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: GAP,
+  },
+  pillContainer: {
+    flex: 1,
+    height: PILL_HEIGHT,
+    borderRadius: RADIUS.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  slidingIndicator: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1,
+  },
+  indicatorInner: {
+    width: '72%',
+    height: '72%',
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
+  indicatorShadowLight: {
+    shadowColor: '#087EF5',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  tabItem: {
+    flex: 1,
+    height: '100%',
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 2,
+  },
+  tabContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabIcon: {
+    marginBottom: 3,
+  },
+  tabLabel: {
+    fontSize: 9,
+    letterSpacing: 0.2,
+  },
+  fabShadow: {
+    width: FAB_SIZE,
+    height: FAB_SIZE,
+    borderRadius: FAB_SIZE / 2,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 18,
+    elevation: 9,
+  },
+  fabButton: {
+    flex: 1,
+    borderRadius: FAB_SIZE / 2,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalRoot: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
+    paddingHorizontal: PADDING_HORIZONTAL,
+  },
+  actionMenuContainer: {
+    width: 248,
+  },
+  actionMenuCard: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
+  },
+  actionMenuHeader: {
+    fontSize: 10,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 1.2,
+    paddingHorizontal: 4,
+    marginBottom: 2,
+  },
+  actionMenuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    minHeight: 56,
+    gap: 12,
+  },
+  actionIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionTextCol: { flex: 1 },
+  actionTitle: {
+    fontSize: 14,
+    fontFamily: 'Manrope_700Bold',
+    marginBottom: 1,
+  },
+  actionSubtitle: {
+    fontSize: 11,
+    fontFamily: 'Manrope_500Medium',
+  },
+  photoModalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 20,
+  },
+  photoFormBox: {
+    borderRadius: RADIUS.lg,
+    padding: 20,
+    borderWidth: 1,
+  },
+  previewImage: {
+    width: '100%',
+    height: 260,
+    borderRadius: RADIUS.md,
+    marginBottom: 14,
+  },
+  photoInput: {
+    padding: 14,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    height: 96,
+    textAlignVertical: 'top',
+    fontFamily: 'Manrope_500Medium',
+    marginBottom: 18,
+  },
+  photoActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cancelBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  cancelText: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 15,
+  },
+  saveBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 22,
+    borderRadius: RADIUS.pill,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  saveBtnText: {
+    color: '#FFFFFF',
+    fontFamily: 'Manrope_800ExtraBold',
+    fontSize: 14,
+  },
 });
