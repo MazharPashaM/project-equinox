@@ -41,7 +41,7 @@
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="screenshots/01-home.png" width="240" alt="Home Screen" />
+      <img src="Screenshots/01-home.png" width="240" alt="Home Screen" />
     </td>
     <td valign="top">
       <strong>Your daily wellbeing dashboard at a glance.</strong>
@@ -59,7 +59,7 @@
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="screenshots/02-mood-checkin.png" width="240" alt="Mood Check-in Screen" />
+      <img src="Screenshots/02-mood-checkin.png" width="240" alt="Mood Check-in Screen" />
     </td>
     <td valign="top">
       <strong>Log how you feel in under 10 seconds.</strong>
@@ -78,7 +78,7 @@
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="screenshots/03-trends.png" width="240" alt="Trends Screen" />
+      <img src="Screenshots/03-trends.png" width="240" alt="Trends Screen" />
     </td>
     <td valign="top">
       <strong>Spot patterns before burnout hits.</strong>
@@ -97,7 +97,7 @@
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="screenshots/04-breathing.png" width="240" alt="Breathing Timer Screen" />
+      <img src="Screenshots/04-breathing.png" width="240" alt="Breathing Timer Screen" />
     </td>
     <td valign="top">
       <strong>Reset between heavy study sessions.</strong>
@@ -115,7 +115,7 @@
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="screenshots/05-quotes.png" width="240" alt="Quotes Viewer Screen" />
+      <img src="Screenshots/05-quotes.png" width="240" alt="Quotes Viewer Screen" />
     </td>
     <td valign="top">
       <strong>Quick perspective when you need a boost.</strong>
@@ -132,7 +132,7 @@
   <summary><strong>📂 View More Screens (Anonymous Feedback)</strong></summary>
   <br />
   <p align="center">
-    <img src="screenshots/06-feedback.png" width="220" alt="Anonymous Feedback Screen" />
+    <img src="Screenshots/06-feedback.png" width="220" alt="Anonymous Feedback Screen" />
   </p>
 </details>
 
