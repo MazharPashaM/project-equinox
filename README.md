@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="screenshots/logo.png" alt="Equinox Logo" width="110" />
+  <img src="Screenshots/logo.png" alt="Equinox Logo" width="110" />
   <h1>Project Equinox</h1>
   <p><strong>An anonymous student wellbeing companion for Android.</strong></p>
 
@@ -40,7 +40,7 @@
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="screenshots/01-home.png" width="240" alt="Home Screen" />
+      <img src="Screenshots/01-home.png" width="240" alt="Home Screen" />
     </td>
     <td valign="top">
       <strong>Start your day in under 10 seconds.</strong>
@@ -59,7 +59,7 @@
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="screenshots/03-trends.png" width="240" alt="Trends Screen" />
+      <img src="Screenshots/03-trends.png" width="240" alt="Trends Screen" />
     </td>
     <td valign="top">
       <strong>Spot patterns before burnout hits.</strong>
@@ -77,7 +77,7 @@
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="screenshots/04-breathing.png" width="240" alt="Breathing Timer Screen" />
+      <img src="Screenshots/04-breathing.png" width="240" alt="Breathing Timer Screen" />
     </td>
     <td valign="top">
       <strong>Reset between heavy study sessions.</strong>
@@ -100,8 +100,8 @@
       <td align="center"><strong>Anonymous Feedback</strong></td>
     </tr>
     <tr>
-      <td align="center"><img src="screenshots/02-mood-checkin.png" width="220" alt="Mood Check-in" /></td>
-      <td align="center"><img src="screenshots/05-feedback.png" width="220" alt="Feedback Screen" /></td>
+      <td align="center"><img src="Screenshots/02-mood-checkin.png" width="220" alt="Mood Check-in" /></td>
+      <td align="center"><img src="Screenshots/05-feedback.png" width="220" alt="Feedback Screen" /></td>
     </tr>
   </table>
 </details>
