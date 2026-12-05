@@ -37,77 +37,104 @@
 
 ## 📖 App Walkthrough & How to Use
 
-### 1. Home Screen & Daily Mood Check-in
+### 1. Home Screen
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="Screenshots/01-home.png" width="240" alt="Home Screen" />
+      <img src="screenshots/01-home.png" width="240" alt="Home Screen" />
     </td>
     <td valign="top">
-      <strong>Start your day in under 10 seconds.</strong>
+      <strong>Your daily wellbeing dashboard at a glance.</strong>
       <br /><br />
       <ol>
-        <li>Open the app—no login or account setup needed.</li>
-        <li>Tap the mood icon that best matches how you feel right now.</li>
-        <li>Select any <strong>stress triggers</strong> (exams, deadlines, sleep, workload) and tap <strong>Save</strong>.</li>
+        <li>Launch the app directly—no login, sign-up, or account setup required.</li>
+        <li>View your current day's status and quick-action cards for your core tools.</li>
+        <li>Jump straight into a <strong>Daily Mood Check-in</strong>, start a <strong>Breathing Session</strong>, or browse <strong>Quotes</strong> from the main screen or bottom navigation bar.</li>
       </ol>
-      <em>Tip: Checking in at the same time each evening gives you the most accurate weekly trends.</em>
     </td>
   </tr>
 </table>
 
-### 2. Mood & Stress Trends
+### 2. Daily Mood Check-in
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="Screenshots/03-trends.png" width="240" alt="Trends Screen" />
+      <img src="screenshots/02-mood-checkin.png" width="240" alt="Mood Check-in Screen" />
+    </td>
+    <td valign="top">
+      <strong>Log how you feel in under 10 seconds.</strong>
+      <br /><br />
+      <ol>
+        <li>Select the mood icon that best reflects your current state.</li>
+        <li>Tap one or more <strong>stress-cause tags</strong> (such as exams, deadlines, workload, or sleep) to capture what is affecting you.</li>
+        <li>Tap <strong>Save</strong> to record your entry locally and update your analytics immediately.</li>
+      </ol>
+      <em>Tip: Checking in around the same time each evening gives you the most consistent weekly trends.</em>
+    </td>
+  </tr>
+</table>
+
+### 3. Mood & Stress Trends
+<table>
+  <tr>
+    <td width="35%" align="center">
+      <img src="screenshots/03-trends.png" width="240" alt="Trends Screen" />
     </td>
     <td valign="top">
       <strong>Spot patterns before burnout hits.</strong>
       <br /><br />
-      <ol>
-        <li>Switch to the <strong>Trends</strong> tab from the bottom navigation bar.</li>
-        <li>View your weekly mood graph alongside your most frequent stress tags.</li>
-        <li>Tap any point on the chart to review past check-ins.</li>
-      </ol>
+      Switch to the <strong>Trends</strong> tab to break down your check-in history across three core components:
+      <ul>
+        <li><strong>Mood Trend Chart:</strong> A visual timeline plotting your mood highs and lows across recent days and weeks so you can see how your wellbeing shifts during heavy academic periods.</li>
+        <li><strong>Top Stress Triggers:</strong> A breakdown of your most frequently selected stress tags, making it easy to see which causes impact you the most.</li>
+        <li><strong>Summary & Check-in History:</strong> Quick overview stats (such as recent check-in counts and mood distribution) plus a log of past entries so you can review what happened on specific days.</li>
+      </ul>
     </td>
   </tr>
 </table>
 
-### 3. Guided Breathing Timer
+### 4. Guided Breathing Timer
 <table>
   <tr>
     <td width="35%" align="center">
-      <img src="Screenshots/04-breathing.png" width="240" alt="Breathing Timer Screen" />
+      <img src="screenshots/04-breathing.png" width="240" alt="Breathing Timer Screen" />
     </td>
     <td valign="top">
       <strong>Reset between heavy study sessions.</strong>
       <br /><br />
       <ol>
-        <li>Open the <strong>Breathe</strong> tab and choose a session length.</li>
-        <li>Tap <strong>Start</strong> and follow the on-screen inhale, hold, and exhale cues.</li>
-        <li>Pause or end the timer anytime.</li>
+        <li>Open the <strong>Breathe</strong> tab and choose your preferred session length.</li>
+        <li>Tap <strong>Start</strong> and follow the smooth, paced inhale, hold, and exhale animations.</li>
+        <li>Pause or end the session whenever you feel ready to return to work.</li>
+      </ol>
+    </td>
+  </tr>
+</table>
+
+### 5. Quotes Viewer
+<table>
+  <tr>
+    <td width="35%" align="center">
+      <img src="screenshots/05-quotes.png" width="240" alt="Quotes Viewer Screen" />
+    </td>
+    <td valign="top">
+      <strong>Quick perspective when you need a boost.</strong>
+      <br /><br />
+      <ol>
+        <li>Open the <strong>Quotes</strong> screen to read curated, calming, and motivating quotes tailored for students.</li>
+        <li>Tap or swipe to cycle through fresh quotes whenever you need a short mental reset.</li>
       </ol>
     </td>
   </tr>
 </table>
 
 <details>
-  <summary><strong>📂 View More Screens (Check-in Modal & Feedback)</strong></summary>
+  <summary><strong>📂 View More Screens (Anonymous Feedback)</strong></summary>
   <br />
-  <table>
-    <tr>
-      <td align="center"><strong>Quick Check-in Modal</strong></td>
-      <td align="center"><strong>Anonymous Feedback</strong></td>
-    </tr>
-    <tr>
-      <td align="center"><img src="Screenshots/02-mood-checkin.png" width="220" alt="Mood Check-in" /></td>
-      <td align="center"><img src="Screenshots/05-feedback.png" width="220" alt="Feedback Screen" /></td>
-    </tr>
-  </table>
+  <p align="center">
+    <img src="screenshots/06-feedback.png" width="220" alt="Anonymous Feedback Screen" />
+  </p>
 </details>
-
----
 
 ## 📥 How to Install (Android)
 
