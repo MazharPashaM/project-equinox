@@ -20,6 +20,8 @@ interface DailyProgressRowProps {
 export default function DailyProgressRow({ data }: DailyProgressRowProps) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const progressAnim = useRef(new Animated.Value(0)).current;
+  const shimmerAnim = useRef(new Animated.Value(0)).current;
+  const [trackWidth, setTrackWidth] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
@@ -46,11 +48,31 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
     }
     Animated.timing(progressAnim, {
       toValue: targetProgress,
-      duration: 480,
+      duration: 540,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
   }, [targetProgress, reduceMotion, progressAnim]);
+
+  useEffect(() => {
+    if (reduceMotion || targetProgress <= 0) {
+      shimmerAnim.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(shimmerAnim, {
+          toValue: 1,
+          duration: 1800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.delay(900),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduceMotion, targetProgress, shimmerAnim]);
 
   const moodCountText = !data.isLoaded
     ? '—'
@@ -245,8 +267,9 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
         </View>
       </View>
 
-      {/* Subtle animated daily completion bar */}
+      {/* Creative 2-milestone daily completion track */}
       <View
+        onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
         style={[
           styles.progressTrack,
           { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : COLORS.surfaceElevated },
@@ -256,7 +279,8 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
           style={[
             styles.progressFill,
             {
-              backgroundColor: COLORS.primaryAccent,
+              backgroundColor:
+                targetProgress >= 1 ? COLORS.accentAmber : COLORS.primaryAccent,
               width: progressAnim.interpolate({
                 inputRange: [0, 1],
                 outputRange: ['0%', '100%'],
@@ -264,6 +288,41 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
             },
           ]}
         />
+
+        {/* 50% midpoint milestone divider */}
+        <View
+          style={[
+            styles.milestoneTick,
+            { backgroundColor: COLORS.surfaceCard },
+          ]}
+        />
+
+        {/* Traveling glowing tip dot */}
+        {trackWidth > 0 && targetProgress > 0 && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.tipDot,
+              {
+                backgroundColor:
+                  targetProgress >= 1 ? COLORS.accentAmber : COLORS.primaryAccent,
+                borderColor: COLORS.surfaceCard,
+                transform: [
+                  {
+                    translateX: progressAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-5, Math.max(0, trackWidth - 10)],
+                    }),
+                  },
+                ],
+                opacity: shimmerAnim.interpolate({
+                  inputRange: [0, 0.5, 1],
+                  outputRange: [0.85, 1, 0.85],
+                }),
+              },
+            ]}
+          />
+        )}
       </View>
     </View>
   );
@@ -273,20 +332,37 @@ const styles = StyleSheet.create({
   containerCard: {
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    paddingVertical: 16,
+    paddingTop: 16,
+    paddingBottom: 18,
     paddingHorizontal: 10,
     marginBottom: SPACING.md,
   },
   progressTrack: {
-    height: 4,
-    borderRadius: 2,
+    height: 6,
+    borderRadius: 3,
     marginHorizontal: 12,
-    marginTop: 14,
-    overflow: 'hidden',
+    marginTop: 18,
+    justifyContent: 'center',
   },
   progressFill: {
     height: '100%',
-    borderRadius: 2,
+    borderRadius: 3,
+  },
+  milestoneTick: {
+    position: 'absolute',
+    left: '50%',
+    width: 2,
+    height: 6,
+    marginLeft: -1,
+    opacity: 0.75,
+  },
+  tipDot: {
+    position: 'absolute',
+    left: 0,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
   },
   headerRow: {
     flexDirection: 'row',

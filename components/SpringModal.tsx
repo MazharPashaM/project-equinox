@@ -3,6 +3,7 @@ import {
   Modal,
   StyleSheet,
   Animated,
+  Easing,
   Pressable,
   AccessibilityInfo,
   useWindowDimensions,
@@ -67,7 +68,8 @@ export default function SpringModal({
       }
       Animated.timing(anim, {
         toValue: 0,
-        duration: 240,
+        duration: 200,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
         useNativeDriver: true,
       }).start(({ finished }) => {
         if (finished) setRendered(false);
@@ -81,12 +83,12 @@ export default function SpringModal({
 
   const boxScale = anim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.85, 1],
+    outputRange: [0.92, 1],
   });
 
   const boxTranslateY = anim.interpolate({
     inputRange: [0, 1],
-    outputRange: [12, 0],
+    outputRange: [10, 0],
   });
 
   return (
@@ -109,6 +111,7 @@ export default function SpringModal({
           }}
         />
         <Animated.View
+          needsOffscreenAlphaCompositing
           style={[
             styles.box,
             CARD_SHADOW,

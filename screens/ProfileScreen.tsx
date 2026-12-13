@@ -443,13 +443,6 @@ export default function ProfileScreen({ navigation }: any) {
       showNotice('Notifications', result.errorMessage);
       return;
     }
-
-    showNotice(
-      'Daily Reminders',
-      result.prefs.dailyRemindersEnabled
-        ? 'Evening check-in reminders are now enabled (8:00 PM daily).'
-        : 'Daily reminders have been turned off and canceled.'
-    );
   };
 
   const handleToggleWellbeingPrompts = async () => {
@@ -457,12 +450,6 @@ export default function ProfileScreen({ navigation }: any) {
     const next = !wellbeingPromptsEnabled;
     const updated = await setWellbeingPromptsEnabled(next);
     setWellbeingPromptsEnabledState(updated.wellbeingPromptsEnabled);
-    showNotice(
-      'Wellbeing Prompts',
-      updated.wellbeingPromptsEnabled
-        ? 'Supportive multi-day check-in prompts are enabled.'
-        : 'Supportive multi-day check-in prompts are muted.'
-    );
   };
 
   const handleToggleTelemetryConsent = async () => {

@@ -76,6 +76,7 @@ export default function EntryDetailModal({
 }: EntryDetailModalProps) {
   const { COLORS, isDark } = useTheme();
 
+  const [cachedRecord, setCachedRecord] = useState<EquinoxRecord | null>(record);
   const [isEditing, setIsEditing] = useState(false);
   const [editMood, setEditMood] = useState<number>(3);
   const [editTitle, setEditTitle] = useState('');
@@ -87,9 +88,11 @@ export default function EntryDetailModal({
   useEffect(() => {
     if (!record) {
       setIsEditing(false);
-      return;
+      const timer = setTimeout(() => setCachedRecord(null), 230);
+      return () => clearTimeout(timer);
     }
 
+    setCachedRecord(record);
     setIsEditing(false);
     setEditMood(record.mood || 3);
     setEditTitle(record.title || '');
@@ -98,14 +101,15 @@ export default function EntryDetailModal({
     setEditFeelings([...record.feelings]);
   }, [record]);
 
-  if (!record) return null;
+  const activeRec = record || cachedRecord;
+  if (!activeRec) return null;
 
-  const isPhoto = record.type === 'photo';
-  const moodValue = record.mood && MOOD_SCALE[record.mood] ? record.mood : 3;
+  const isPhoto = activeRec.type === 'photo';
+  const moodValue = activeRec.mood && MOOD_SCALE[activeRec.mood] ? activeRec.mood : 3;
   const moodMeta = MOOD_SCALE[moodValue];
 
-  const formattedDate = record.isValidDate
-    ? new Date(record.timestamp).toLocaleDateString('en-US', {
+  const formattedDate = activeRec.isValidDate
+    ? new Date(activeRec.timestamp).toLocaleDateString('en-US', {
         weekday: 'long',
         month: 'long',
         day: 'numeric',
@@ -113,8 +117,8 @@ export default function EntryDetailModal({
       })
     : 'Recorded Entry';
 
-  const formattedTime = record.isValidDate
-    ? new Date(record.timestamp).toLocaleTimeString([], {
+  const formattedTime = activeRec.isValidDate
+    ? new Date(activeRec.timestamp).toLocaleTimeString([], {
         hour: '2-digit',
         minute: '2-digit',
       })
@@ -137,7 +141,7 @@ export default function EntryDetailModal({
     setIsSavingEdit(true);
     try {
       await onSaveEdit({
-        ...record,
+        ...activeRec,
         mood: isPhoto ? undefined : editMood,
         title: editTitle.trim(),
         note: editNote.trim(),
@@ -421,9 +425,9 @@ export default function EntryDetailModal({
                 </View>
               )}
 
-              {isPhoto && record.imageUri ? (
+              {isPhoto && activeRec.imageUri ? (
                 <Image
-                  source={{ uri: record.imageUri }}
+                  source={{ uri: activeRec.imageUri }}
                   style={styles.photoPreview}
                   resizeMode="cover"
                 />
@@ -435,9 +439,9 @@ export default function EntryDetailModal({
                   <Text style={[styles.sectionLabel, { color: COLORS.textSecondary }]}>
                     FEELINGS
                   </Text>
-                  {record.feelings.length > 0 ? (
+                  {activeRec.feelings.length > 0 ? (
                     <View style={styles.tagWrap}>
-                      {record.feelings.map((feel, idx) => (
+                      {activeRec.feelings.map((feel, idx) => (
                         <View
                           key={feel + '-' + idx}
                           style={[
@@ -468,9 +472,9 @@ export default function EntryDetailModal({
                   <Text style={[styles.sectionLabel, { color: COLORS.textSecondary }]}>
                     ACTIVITIES & CONTEXT
                   </Text>
-                  {record.activities.length > 0 ? (
+                  {activeRec.activities.length > 0 ? (
                     <View style={styles.tagWrap}>
-                      {record.activities.map((act, idx) => (
+                      {activeRec.activities.map((act, idx) => (
                         <View
                           key={act + '-' + idx}
                           style={[
@@ -500,14 +504,14 @@ export default function EntryDetailModal({
                 <Text style={[styles.sectionLabel, { color: COLORS.textSecondary }]}>
                   PERSONAL REFLECTION
                 </Text>
-                {record.title ? (
+                {activeRec.title ? (
                   <Text style={[styles.reflectionTitle, { color: COLORS.textPrimary }]}>
-                    {record.title}
+                    {activeRec.title}
                   </Text>
                 ) : null}
-                {record.note ? (
+                {activeRec.note ? (
                   <Text style={[styles.reflectionBody, { color: COLORS.textSecondary }]}>
-                    {record.note}
+                    {activeRec.note}
                   </Text>
                 ) : (
                   <Text style={[styles.emptyFieldText, { color: COLORS.textMuted }]}>
@@ -540,7 +544,7 @@ export default function EntryDetailModal({
               </TouchableOpacity>
 
               <TouchableOpacity
-                onPress={() => onRequestDelete(record)}
+                onPress={() => onRequestDelete(activeRec)}
                 style={[
                   styles.deleteEntryBtn,
                   {
