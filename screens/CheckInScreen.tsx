@@ -675,7 +675,7 @@ export default function CheckInScreen({ navigation, route }: any) {
       animateStepTransition(currentStep - 1, 'backward');
       return;
     }
-    if (isInitial) {
+    if (isInitial || currentStep === 5) {
       navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
     } else {
       navigation.goBack();
@@ -683,14 +683,10 @@ export default function CheckInScreen({ navigation, route }: any) {
   };
 
   const handleTrendNavigation = () => {
-    if (isInitial) {
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'MainTabs', params: { screen: 'Trend' } }],
-      });
-    } else {
-      navigation.navigate('MainTabs', { screen: 'Trend' });
-    }
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'MainTabs', params: { screen: 'Trend' } }],
+    });
   };
 
   const handleBreatheNavigation = () => {
@@ -700,7 +696,7 @@ export default function CheckInScreen({ navigation, route }: any) {
         routes: [{ name: 'MainTabs' }, { name: 'Breathe' }],
       });
     } else {
-      navigation.navigate('Breathe');
+      navigation.replace('Breathe');
     }
   };
 
