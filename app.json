@@ -28,6 +28,12 @@
       "expo-image-picker",
       "expo-secure-store",
       [
+        "expo-contacts",
+        {
+          "contactsPermission": "Allow Equinox to let you pick a trusted emergency contact from your phone contacts."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/Equinox Logo.png",

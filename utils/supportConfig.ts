@@ -1,6 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  SENSITIVE_STORAGE_KEYS,
+  getSensitiveJson,
+  setSensitiveJson,
+} from './secureStorage';
 
 const CAMPUS_SUPPORT_KEY = 'equinox_campus_support_v1';
+
+export interface CustomEmergencyContact {
+  id: string;
+  name: string;
+  phone: string;
+  relationship?: string;
+  source: 'phone_contacts' | 'manual';
+  createdAt: string;
+}
 
 export interface HelplineResource {
   id: string;
@@ -107,4 +121,70 @@ export function isCampusSupportConfigured(config: CampusSupportConfig): boolean 
     config.centerName.trim() &&
       (config.phone.trim() || config.email.trim() || config.hours.trim())
   );
+}
+
+export function normalizeDialablePhone(phone: string): string {
+  return phone.replace(/[^\d+]/g, '');
+}
+
+export async function getCustomEmergencyContacts(): Promise<CustomEmergencyContact[]> {
+  try {
+    const list = await getSensitiveJson<CustomEmergencyContact[]>(
+      SENSITIVE_STORAGE_KEYS.CUSTOM_EMERGENCY_CONTACTS,
+      []
+    );
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function addCustomEmergencyContact(input: {
+  name: string;
+  phone: string;
+  relationship?: string;
+  source: 'phone_contacts' | 'manual';
+}): Promise<CustomEmergencyContact[]> {
+  const cleanName = input.name.trim();
+  const cleanPhoneDisplay = input.phone.trim();
+  const dialable = normalizeDialablePhone(cleanPhoneDisplay);
+
+  if (!cleanName) {
+    throw new Error('Contact name is required.');
+  }
+  if (dialable.replace(/\+/g, '').length < 3) {
+    throw new Error('Please provide a valid phone number.');
+  }
+
+  const existing = await getCustomEmergencyContacts();
+  const duplicate = existing.find(
+    (c) => normalizeDialablePhone(c.phone) === dialable
+  );
+  if (duplicate) {
+    throw new Error(`${duplicate.name} is already saved with this phone number.`);
+  }
+
+  const nextItem: CustomEmergencyContact = {
+    id: 'ec_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+    name: cleanName.slice(0, 60),
+    phone: cleanPhoneDisplay.slice(0, 32),
+    relationship: input.relationship?.trim()
+      ? input.relationship.trim().slice(0, 32)
+      : undefined,
+    source: input.source,
+    createdAt: new Date().toISOString(),
+  };
+
+  const updated = [nextItem, ...existing];
+  await setSensitiveJson(SENSITIVE_STORAGE_KEYS.CUSTOM_EMERGENCY_CONTACTS, updated);
+  return updated;
+}
+
+export async function removeCustomEmergencyContact(
+  id: string
+): Promise<CustomEmergencyContact[]> {
+  const existing = await getCustomEmergencyContacts();
+  const updated = existing.filter((c) => c.id !== id);
+  await setSensitiveJson(SENSITIVE_STORAGE_KEYS.CUSTOM_EMERGENCY_CONTACTS, updated);
+  return updated;
 }

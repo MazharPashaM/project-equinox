@@ -19,12 +19,15 @@ import { Feather } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
+import TrustedContactsSection from '../components/TrustedContactsSection';
 import {
   CampusSupportConfig,
+  CustomEmergencyContact,
   DEFAULT_CAMPUS_SUPPORT,
   NON_CLINICAL_DISCLAIMER,
   VERIFIED_NATIONAL_HELPLINES,
   getCampusSupportConfig,
+  getCustomEmergencyContacts,
   isCampusSupportConfigured,
   saveCampusSupportConfig,
 } from '../utils/supportConfig';
@@ -38,6 +41,7 @@ export default function CounsellorScreen({ navigation }: any) {
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [campusSupport, setCampusSupport] = useState<CampusSupportConfig>(DEFAULT_CAMPUS_SUPPORT);
   const [draftSupport, setDraftSupport] = useState<CampusSupportConfig>(DEFAULT_CAMPUS_SUPPORT);
+  const [trustedContacts, setTrustedContacts] = useState<CustomEmergencyContact[]>([]);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [notice, setNotice] = useState<{ visible: boolean; title: string; message: string }>({
     visible: false,
@@ -70,6 +74,9 @@ export default function CounsellorScreen({ navigation }: any) {
           setCampusSupport(cfg);
           setDraftSupport(cfg);
         })
+        .catch(() => {});
+      getCustomEmergencyContacts()
+        .then((list) => setTrustedContacts(list))
         .catch(() => {});
 
       if (reduceMotion) {
@@ -318,6 +325,35 @@ export default function CounsellorScreen({ navigation }: any) {
         </Animated.View>
 
         <Animated.View style={[styles.section, getSlideStyle(animCard2)]}>
+          <Text
+            style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
+            maxFontSizeMultiplier={1.2}
+          >
+            MY TRUSTED CONTACTS
+          </Text>
+          <View
+            style={[
+              styles.card,
+              CARD_SHADOW,
+              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border, marginBottom: 20 },
+            ]}
+          >
+            <TrustedContactsSection
+              contacts={trustedContacts}
+              onContactsChange={setTrustedContacts}
+              onDial={(phone, label) =>
+                openExternalUrl(
+                  'tel:' + phone,
+                  label,
+                  `Dial ${phone} from your phone app.`
+                )
+              }
+              onNotice={(title, message) =>
+                setNotice({ visible: true, title, message })
+              }
+            />
+          </View>
+
           <Text
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}

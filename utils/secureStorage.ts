@@ -16,6 +16,7 @@ export const SENSITIVE_STORAGE_KEYS = {
   MOOD_ALERT_HISTORY: 'equinox_mood_alert_history',
   BREATHE_HISTORY: 'equinox_breathe_history',
   DAILY_BREATHE_COUNT: 'equinox_daily_breathe_count',
+  CUSTOM_EMERGENCY_CONTACTS: 'equinox_custom_emergency_contacts_v1',
 } as const;
 
 export const ALL_EQUINOX_STORAGE_KEYS = [
@@ -25,6 +26,7 @@ export const ALL_EQUINOX_STORAGE_KEYS = [
   SENSITIVE_STORAGE_KEYS.MOOD_ALERT_HISTORY,
   SENSITIVE_STORAGE_KEYS.BREATHE_HISTORY,
   SENSITIVE_STORAGE_KEYS.DAILY_BREATHE_COUNT,
+  SENSITIVE_STORAGE_KEYS.CUSTOM_EMERGENCY_CONTACTS,
   'equinox_demo_checkins',
   'equinox_demo_mode',
   'equinox_theme',
