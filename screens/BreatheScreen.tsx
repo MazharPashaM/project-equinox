@@ -66,6 +66,7 @@ export default function BreatheScreen({ navigation }: any) {
   const circleScale = useSharedValue(1);
 
   const screenEntrance = useRef(new Animated.Value(1)).current;
+  const instructionFade = useRef(new Animated.Value(1)).current;
   const completedSessionRef = useRef(false);
 
   useEffect(() => {
@@ -124,6 +125,14 @@ export default function BreatheScreen({ navigation }: any) {
     }
 
     triggerImpactHaptic('light');
+    if (!reduceMotion) {
+      instructionFade.setValue(0.35);
+      Animated.timing(instructionFade, {
+        toValue: 1,
+        duration: 280,
+        useNativeDriver: true,
+      }).start();
+    }
     phaseIndexValue.value = currentPhaseIndex;
     progress.value = 0;
     progress.value = withTiming(1, {
@@ -152,7 +161,7 @@ export default function BreatheScreen({ navigation }: any) {
         easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
       });
     }
-  }, [isRunning, currentPhaseIndex, activePhase.duration, reduceMotion, progress, phaseIndexValue, circleScale]);
+  }, [isRunning, currentPhaseIndex, activePhase.duration, reduceMotion, progress, phaseIndexValue, circleScale, instructionFade]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -358,11 +367,16 @@ export default function BreatheScreen({ navigation }: any) {
             </Text>
           </Reanimated.View>
 
-          <Text style={[styles.instructionText, { color: COLORS.textSecondary }]}>
+          <Animated.Text
+            style={[
+              styles.instructionText,
+              { color: COLORS.textSecondary, opacity: instructionFade },
+            ]}
+          >
             {completed
               ? 'Nice work taking a calm pause today.'
               : activePhase.instruction}
-          </Text>
+          </Animated.Text>
         </View>
 
         <TouchableOpacity

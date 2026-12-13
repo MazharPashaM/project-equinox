@@ -17,7 +17,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
-import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
 import TrustedContactsSection from '../components/TrustedContactsSection';
 import {
@@ -35,7 +34,6 @@ import {
 export default function CounsellorScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
 
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [showConfigModal, setShowConfigModal] = useState(false);
@@ -85,23 +83,15 @@ export default function CounsellorScreen({ navigation }: any) {
         return;
       }
 
-      const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
-      screenSlideAnim.setValue(startX);
+      // Calm, restrained fade settle (no horizontal slide bounce on support screen)
+      screenSlideAnim.setValue(0);
       [animHeader, animCard1, animCard2, animCard3].forEach((a) => a.setValue(0));
 
-      Animated.parallel([
-        Animated.spring(screenSlideAnim, {
-          toValue: 0,
-          friction: 9,
-          tension: 65,
-          useNativeDriver: true,
-        }),
-        Animated.stagger(65, [
-          Animated.timing(animHeader, { toValue: 1, duration: 220, useNativeDriver: true }),
-          Animated.timing(animCard1, { toValue: 1, duration: 240, useNativeDriver: true }),
-          Animated.timing(animCard2, { toValue: 1, duration: 240, useNativeDriver: true }),
-          Animated.timing(animCard3, { toValue: 1, duration: 240, useNativeDriver: true }),
-        ]),
+      Animated.stagger(55, [
+        Animated.timing(animHeader, { toValue: 1, duration: 240, useNativeDriver: true }),
+        Animated.timing(animCard1, { toValue: 1, duration: 260, useNativeDriver: true }),
+        Animated.timing(animCard2, { toValue: 1, duration: 260, useNativeDriver: true }),
+        Animated.timing(animCard3, { toValue: 1, duration: 260, useNativeDriver: true }),
       ]).start();
 
       return () => {
@@ -110,7 +100,7 @@ export default function CounsellorScreen({ navigation }: any) {
         setShowConfigModal(false);
         setNotice((prev) => ({ ...prev, visible: false }));
       };
-    }, [reduceMotion, width, screenSlideAnim, animHeader, animCard1, animCard2, animCard3])
+    }, [reduceMotion, screenSlideAnim, animHeader, animCard1, animCard2, animCard3])
   );
 
   const openExternalUrl = async (url: string, fallbackTitle: string, fallbackMsg: string) => {

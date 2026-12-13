@@ -1,17 +1,74 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg, { G, Circle } from 'react-native-svg';
+import Animated, {
+  SharedValue,
+  useAnimatedProps,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { MoodDistributionSlice } from '../utils/insightsAnalytics';
 import { useTheme } from '../theme';
+import {
+  MOTION_DURATION,
+  REANIMATED_EASING,
+  useReducedMotion,
+} from '../utils/motion';
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 interface MoodDonutChartProps {
   slices: MoodDistributionSlice[];
   total: number;
 }
 
+interface DonutSliceArcProps {
+  center: number;
+  radius: number;
+  strokeWidth: number;
+  color: string;
+  arcLength: number;
+  circumference: number;
+  strokeDashoffset: number;
+  revealProgress: SharedValue<number>;
+}
+
+function DonutSliceArc({
+  center,
+  radius,
+  strokeWidth,
+  color,
+  arcLength,
+  circumference,
+  strokeDashoffset,
+  revealProgress,
+}: DonutSliceArcProps) {
+  const animatedProps = useAnimatedProps(() => {
+    const currentLen = Math.max(arcLength * revealProgress.value, 0.5);
+    return {
+      strokeDasharray: `${currentLen} ${circumference}`,
+    };
+  });
+
+  return (
+    <AnimatedCircle
+      cx={center}
+      cy={center}
+      r={radius}
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeDashoffset={strokeDashoffset}
+      strokeLinecap="butt"
+      fill="transparent"
+      animatedProps={animatedProps}
+    />
+  );
+}
+
 export default function MoodDonutChart({ slices, total }: MoodDonutChartProps) {
   const { COLORS, isDark } = useTheme();
   const { width } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
 
   const isCompact = width < 360;
   const size = isCompact ? 112 : width >= 600 ? 140 : 128;
@@ -19,6 +76,20 @@ export default function MoodDonutChart({ slices, total }: MoodDonutChartProps) {
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const center = size / 2;
+
+  const revealProgress = useSharedValue(reduceMotion ? 1 : 0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      revealProgress.value = 1;
+      return;
+    }
+    revealProgress.value = 0;
+    revealProgress.value = withTiming(1, {
+      duration: MOTION_DURATION.deliberate,
+      easing: REANIMATED_EASING.standardOut,
+    });
+  }, [total, slices, reduceMotion, revealProgress]);
 
   const nonZeroSlices = slices.filter((s) => s.count > 0);
   let cumulativePercent = 0;
@@ -39,26 +110,25 @@ export default function MoodDonutChart({ slices, total }: MoodDonutChartProps) {
             {total > 0 &&
               nonZeroSlices.map((slice) => {
                 const fraction = slice.count / total;
-                const arcLength = fraction * circumference;
-                const strokeDasharray =
-                  Math.max(arcLength - (nonZeroSlices.length > 1 ? 2 : 0), 1) +
-                  ' ' +
-                  circumference;
+                const rawArcLen = fraction * circumference;
+                const arcLength = Math.max(
+                  rawArcLen - (nonZeroSlices.length > 1 ? 2 : 0),
+                  1
+                );
                 const strokeDashoffset = -cumulativePercent * circumference;
                 cumulativePercent += fraction;
 
                 return (
-                  <Circle
+                  <DonutSliceArc
                     key={slice.mood.value}
-                    cx={center}
-                    cy={center}
-                    r={radius}
-                    stroke={slice.mood.color}
+                    center={center}
+                    radius={radius}
                     strokeWidth={strokeWidth}
-                    strokeDasharray={strokeDasharray}
+                    color={slice.mood.color}
+                    arcLength={arcLength}
+                    circumference={circumference}
                     strokeDashoffset={strokeDashoffset}
-                    strokeLinecap="butt"
-                    fill="transparent"
+                    revealProgress={revealProgress}
                   />
                 );
               })}
@@ -144,12 +214,12 @@ const styles = StyleSheet.create({
   legendRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
   legendDot: {
     width: 9,
     height: 9,
-    borderRadius: 4.5,
-    marginRight: 8,
+    borderRadius: 5,
   },
   legendName: {
     flex: 1,
@@ -158,6 +228,6 @@ const styles = StyleSheet.create({
   },
   legendCount: {
     fontSize: 12,
-    fontFamily: 'Manrope_700Bold',
+    fontFamily: 'Manrope_500Medium',
   },
 });

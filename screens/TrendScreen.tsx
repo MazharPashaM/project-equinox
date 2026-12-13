@@ -20,6 +20,7 @@ import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
 import MoodDonutChart from '../components/MoodDonutChart';
 import EntryDetailModal from '../components/EntryDetailModal';
+import AnimatedCountUp from '../components/AnimatedCountUp';
 import { SkeletonBox, SkeletonText, TrendScreenSkeleton } from '../components/Skeleton';
 import {
   AnalyticsPeriod,
@@ -742,9 +743,11 @@ export default function TrendScreen() {
             ]}
           >
             <View style={styles.overviewCol}>
-              <Text style={[styles.overviewNum, { color: COLORS.textPrimary }]}>
-                {overviewStats.totalMoodEntries}
-              </Text>
+              <AnimatedCountUp
+                value={overviewStats.totalMoodEntries}
+                style={[styles.overviewNum, { color: COLORS.textPrimary }]}
+                reduceMotion={reduceMotion}
+              />
               <Text style={[styles.overviewLabel, { color: COLORS.primaryAccent }]}>
                 Entries
               </Text>
@@ -767,9 +770,12 @@ export default function TrendScreen() {
             </View>
             <View style={[styles.overviewDivider, { backgroundColor: COLORS.border }]} />
             <View style={styles.overviewCol}>
-              <Text style={[styles.overviewNum, { color: COLORS.textPrimary }]}>
-                {overviewStats.currentStreakDays}d
-              </Text>
+              <AnimatedCountUp
+                value={overviewStats.currentStreakDays}
+                suffix="d"
+                style={[styles.overviewNum, { color: COLORS.textPrimary }]}
+                reduceMotion={reduceMotion}
+              />
               <Text style={[styles.overviewLabel, { color: COLORS.accentAmber }]}>
                 Streak
               </Text>

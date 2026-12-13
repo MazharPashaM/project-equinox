@@ -19,6 +19,7 @@ import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
 import FirstTimeGuideModal from '../components/FirstTimeGuideModal';
 import TrustedContactsSection from '../components/TrustedContactsSection';
+import AnimatedSwitch from '../components/AnimatedSwitch';
 import {
   saveTrialFeedback,
   trackTrialAction,
@@ -992,15 +993,7 @@ export default function ProfileScreen({ navigation }: any) {
                   Optional evening reminder (8:00 PM).
                 </Text>
               </View>
-              <Text
-                style={[
-                  styles.chevronText,
-                  { color: notifsEnabled ? COLORS.primaryAccent : COLORS.textMuted },
-                ]}
-                maxFontSizeMultiplier={1.2}
-              >
-                {notifsEnabled ? 'On' : 'Off'}
-              </Text>
+              <AnimatedSwitch value={notifsEnabled} reduceMotion={reduceMotion} />
             </TactilePress>
 
             <TactilePress
@@ -1029,15 +1022,7 @@ export default function ProfileScreen({ navigation }: any) {
                   Gentle support resources after multiple low days.
                 </Text>
               </View>
-              <Text
-                style={[
-                  styles.chevronText,
-                  { color: wellbeingPromptsEnabled ? COLORS.primaryAccent : COLORS.textMuted },
-                ]}
-                maxFontSizeMultiplier={1.2}
-              >
-                {wellbeingPromptsEnabled ? 'On' : 'Off'}
-              </Text>
+              <AnimatedSwitch value={wellbeingPromptsEnabled} reduceMotion={reduceMotion} />
             </TactilePress>
 
             <TactilePress
@@ -1658,9 +1643,7 @@ export default function ProfileScreen({ navigation }: any) {
                 Anonymous feature counts only (no notes or nicknames). Turning off deletes your trial ID.
               </Text>
             </View>
-            <Text style={[styles.chevronText, { color: telemetryConsent ? COLORS.primaryAccent : COLORS.textMuted }]}>
-              {telemetryConsent ? 'On' : 'Off'}
-            </Text>
+            <AnimatedSwitch value={telemetryConsent} reduceMotion={reduceMotion} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -1685,9 +1668,7 @@ export default function ProfileScreen({ navigation }: any) {
                 Off by default (uses local pattern observations). Sends only aggregate mood/tag counts when enabled.
               </Text>
             </View>
-            <Text style={[styles.chevronText, { color: aiConsent ? COLORS.primaryAccent : COLORS.textMuted }]}>
-              {aiConsent ? 'On' : 'Off'}
-            </Text>
+            <AnimatedSwitch value={aiConsent} reduceMotion={reduceMotion} />
           </TouchableOpacity>
 
           <TouchableOpacity
