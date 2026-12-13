@@ -50,7 +50,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
       toValue: targetProgress,
       duration: 820,
       easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start();
   }, [targetProgress, reduceMotion, progressAnim]);
 
@@ -275,19 +275,28 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
           { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : COLORS.surfaceElevated },
         ]}
       >
-        <Animated.View
-          style={[
-            styles.progressFill,
-            {
-              backgroundColor:
-                targetProgress >= 1 ? COLORS.accentAmber : COLORS.primaryAccent,
-              width: progressAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: ['0%', '100%'],
-              }),
-            },
-          ]}
-        />
+        <View style={styles.progressClip}>
+          {trackWidth > 0 && (
+            <Animated.View
+              style={[
+                styles.progressFill,
+                {
+                  width: trackWidth,
+                  backgroundColor:
+                    targetProgress >= 1 ? COLORS.accentAmber : COLORS.primaryAccent,
+                  transform: [
+                    {
+                      translateX: progressAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [-trackWidth, 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            />
+          )}
+        </View>
 
         {/* 50% midpoint milestone divider */}
         <View
@@ -343,6 +352,12 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginTop: 18,
     justifyContent: 'center',
+  },
+  progressClip: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 3,
+    overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
