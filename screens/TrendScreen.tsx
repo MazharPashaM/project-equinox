@@ -8,7 +8,6 @@ import {
   Animated,
   Easing,
   TouchableOpacity,
-  useWindowDimensions,
   AccessibilityInfo,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -44,6 +43,7 @@ import {
 import { loadActiveCheckins, saveActiveCheckins } from '../utils/demoData';
 import { getPrivacyConsent } from '../utils/privacyConsent';
 import { deleteManagedPhotoFile } from '../utils/photoStorage';
+import { useResponsiveLayout } from '../utils/responsive';
 
 const ANALYTICS_PERIODS: { key: AnalyticsPeriod; label: string }[] = [
   { key: '7d', label: '7d' },
@@ -206,12 +206,12 @@ const CompactRecordCard = ({
           {
             backgroundColor: isSelected
               ? isDark
-                ? 'rgba(255, 116, 125, 0.14)'
-                : 'rgba(230, 57, 70, 0.06)'
+                ? '#2B1A2D'
+                : '#FFECEF'
               : isLowMood
                 ? isDark
-                  ? 'rgba(255, 116, 125, 0.07)'
-                  : 'rgba(230, 57, 70, 0.03)'
+                  ? '#1D192C'
+                  : '#FFF4F5'
                 : COLORS.surfaceCard,
             borderColor:
               isSelected || isLowMood ? COLORS.statusDanger : COLORS.border,
@@ -336,7 +336,7 @@ const CompactRecordCard = ({
 export default function TrendScreen() {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
 
   const [allRecords, setAllRecords] = useState<EquinoxRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -366,6 +366,7 @@ export default function TrendScreen() {
 
   const datasetShiftAnim = useRef(new Animated.Value(1)).current;
   const isFirstDatasetRender = useRef(true);
+  const hasAnimatedEntrance = useRef(false);
   const chartScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
@@ -397,35 +398,35 @@ export default function TrendScreen() {
 
       const entranceAnims = [animHeader, animOverview, animAi, animChart, animRecords];
 
-      if (reduceMotion) {
+      if (reduceMotion || hasAnimatedEntrance.current) {
         slideAnim.setValue(0);
         entranceAnims.forEach((a) => a.setValue(1));
-        return;
+      } else {
+        hasAnimatedEntrance.current = true;
+        const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
+        slideAnim.setValue(startX);
+        entranceAnims.forEach((a) => a.setValue(0));
+
+        Animated.parallel([
+          Animated.timing(slideAnim, {
+            toValue: 0,
+            duration: 280,
+            easing: Easing.bezier(0.22, 1, 0.36, 1),
+            useNativeDriver: true,
+          }),
+          Animated.stagger(
+            55,
+            entranceAnims.map((a) =>
+              Animated.timing(a, {
+                toValue: 1,
+                duration: 280,
+                easing: Easing.bezier(0.22, 1, 0.36, 1),
+                useNativeDriver: true,
+              })
+            )
+          ),
+        ]).start();
       }
-
-      const startX = globalNavDirection === 'right' ? width * 0.05 : -width * 0.05;
-      slideAnim.setValue(startX);
-      entranceAnims.forEach((a) => a.setValue(0));
-
-      Animated.parallel([
-        Animated.timing(slideAnim, {
-          toValue: 0,
-          duration: 360,
-          easing: Easing.bezier(0.22, 1, 0.36, 1),
-          useNativeDriver: true,
-        }),
-        Animated.stagger(
-          75,
-          entranceAnims.map((a) =>
-            Animated.timing(a, {
-              toValue: 1,
-              duration: 360,
-              easing: Easing.bezier(0.22, 1, 0.36, 1),
-              useNativeDriver: true,
-            })
-          )
-        ),
-      ]).start();
 
       return () => {
         setSelectedForDelete([]);
@@ -669,13 +670,34 @@ export default function TrendScreen() {
     <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
       <AmbientBackground />
 
+      {/* Safe-area top scrim so scrolled content never collides with the status bar */}
+      <LinearGradient
+        colors={[COLORS.backgroundGradient[0], 'transparent']}
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: insets.top + 14,
+          zIndex: 10,
+        }}
+        pointerEvents="none"
+      />
+
       {isLoading ? (
         <TrendScreenSkeleton topPadding={topPadding} />
       ) : (
         <Animated.ScrollView
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingTop: topPadding, paddingBottom: bottomPadding },
+            {
+              paddingTop: topPadding,
+              paddingBottom: bottomPadding,
+              paddingHorizontal: horizontalPadding,
+              maxWidth: contentMaxWidth,
+              width: '100%',
+              alignSelf: 'center',
+            },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -880,7 +902,7 @@ export default function TrendScreen() {
                           { data: [5], withDots: false, color: () => 'transparent' },
                         ],
                       }}
-                      width={Math.max(width - 96, timeSeries.length * 62)}
+                      width={Math.max(width - 96, timeSeries.length * 88)}
                       height={166}
                       yAxisLabel=""
                       yAxisSuffix=""
@@ -1295,7 +1317,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   searchInput: { flex: 1, fontSize: 14, fontFamily: 'Manrope_500Medium', paddingVertical: 8 },
-  filterChipsRow: { gap: 8, marginBottom: 16 },
+  filterChipsRow: { gap: 8, marginBottom: 12, paddingRight: 20 },
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,

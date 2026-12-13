@@ -8,7 +8,6 @@ import {
   ScrollView,
   Animated,
   Linking,
-  useWindowDimensions,
   AccessibilityInfo,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -58,6 +57,7 @@ import {
   VERIFIED_NATIONAL_HELPLINES,
   getCustomEmergencyContacts,
 } from '../utils/supportConfig';
+import { useResponsiveLayout } from '../utils/responsive';
 
 interface DayEntryGroup {
   dateKey: string;
@@ -182,7 +182,7 @@ const GlassIcon = ({
 export default function ProfileScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
 
   const [nickname, setNickname] = useState('Explorer');
   const [stats, setStats] = useState({ checkins: 0, reflections: 0, positive: 0 });
@@ -231,6 +231,7 @@ export default function ProfileScreen({ navigation }: any) {
   const animSettings = useRef(new Animated.Value(1)).current;
   const animErase = useRef(new Animated.Value(1)).current;
   const themeSwitchAnim = useRef(new Animated.Value(isDark ? 1 : 0)).current;
+  const hasAnimatedEntrance = useRef(false);
 
   const showNotice = (title: string, message: string) => {
     setPopupNotice({ visible: true, title, message });
@@ -330,11 +331,12 @@ export default function ProfileScreen({ navigation }: any) {
         animErase,
       ];
 
-      if (reduceMotion) {
+      if (reduceMotion || hasAnimatedEntrance.current) {
         animBg.setValue(0);
         sectionAnims.forEach((a) => a.setValue(1));
       } else {
-        const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
+        hasAnimatedEntrance.current = true;
+        const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
         sectionAnims.forEach((a) => a.setValue(0));
         animBg.setValue(startX);
 
@@ -346,7 +348,7 @@ export default function ProfileScreen({ navigation }: any) {
             useNativeDriver: true,
           }),
           Animated.stagger(
-            65,
+            55,
             sectionAnims.map((a) =>
               Animated.spring(a, {
                 toValue: 1,
@@ -663,10 +665,31 @@ export default function ProfileScreen({ navigation }: any) {
     <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
       <AmbientBackground />
 
+      {/* Safe-area top scrim */}
+      <LinearGradient
+        colors={[COLORS.backgroundGradient[0], 'transparent']}
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: insets.top + 14,
+          zIndex: 10,
+        }}
+        pointerEvents="none"
+      />
+
       <Animated.ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: topPadding, paddingBottom: bottomPadding },
+          {
+            paddingTop: topPadding,
+            paddingBottom: bottomPadding,
+            paddingHorizontal: horizontalPadding,
+            maxWidth: contentMaxWidth,
+            width: '100%',
+            alignSelf: 'center',
+          },
         ]}
         showsVerticalScrollIndicator={false}
         style={{ transform: [{ translateX: animBg }] }}

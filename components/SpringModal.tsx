@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal,
-  View,
   StyleSheet,
   Animated,
   Pressable,
   AccessibilityInfo,
+  useWindowDimensions,
 } from 'react-native';
 import { RADIUS, useTheme } from '../theme';
 
@@ -25,6 +25,7 @@ export default function SpringModal({
   closeOnBackdropPress = true,
 }: SpringModalProps) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
+  const { width, height } = useWindowDimensions();
   const [rendered, setRendered] = useState(visible);
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -112,7 +113,9 @@ export default function SpringModal({
             styles.box,
             CARD_SHADOW,
             {
-              maxWidth,
+              maxWidth: Math.min(maxWidth, width - 32),
+              maxHeight: height * 0.86,
+              padding: width < 360 ? 18 : 24,
               backgroundColor: COLORS.surfaceCard,
               borderColor: COLORS.border,
               opacity: anim,

@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   Animated,
   Image,
-  useWindowDimensions,
   AccessibilityInfo,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -22,6 +21,7 @@ import DailyProgressRow, { DailyProgressData } from '../components/DailyProgress
 import FirstTimeGuideModal, { FIRST_TIME_GUIDE_KEY } from '../components/FirstTimeGuideModal';
 import { SENSITIVE_STORAGE_KEYS, getSensitiveJson } from '../utils/secureStorage';
 import { loadActiveCheckins } from '../utils/demoData';
+import { useResponsiveLayout } from '../utils/responsive';
 
 const QUOTES = [
   'Peace comes from within. Do not seek it without.',
@@ -177,7 +177,8 @@ const LotusWatermark = ({
 export default function HomeScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
+  const hasAnimatedEntrance = useRef(false);
 
   const [showFirstTimeGuide, setShowFirstTimeGuide] = useState(false);
   const [dailyQuote, setDailyQuote] = useState(QUOTES[0]);
@@ -360,7 +361,7 @@ export default function HomeScreen({ navigation }: any) {
       setCurrentDate(now);
       loadDashboardData(now);
 
-      if (reduceMotion) {
+      if (reduceMotion || hasAnimatedEntrance.current) {
         slideAnim.setValue(0);
         todayCapsuleScale.setValue(1);
         [animHeader, animCalendar, animQuote, animCheckIn, animProgress, animFeatures].forEach(
@@ -369,7 +370,8 @@ export default function HomeScreen({ navigation }: any) {
         return;
       }
 
-      const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
+      hasAnimatedEntrance.current = true;
+      const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
       slideAnim.setValue(startX);
       todayCapsuleScale.setValue(0.88);
       [animHeader, animCalendar, animQuote, animCheckIn, animProgress, animFeatures].forEach(
@@ -483,7 +485,14 @@ export default function HomeScreen({ navigation }: any) {
           style={[styles.scrollView, { transform: [{ translateX: slideAnim }] }]}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingTop: topPadding, paddingBottom: bottomPadding },
+            {
+              paddingTop: topPadding,
+              paddingBottom: bottomPadding,
+              paddingHorizontal: horizontalPadding,
+              maxWidth: contentMaxWidth,
+              width: '100%',
+              alignSelf: 'center',
+            },
           ]}
           showsVerticalScrollIndicator={false}
         >

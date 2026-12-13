@@ -303,11 +303,14 @@ export const computeMoodOverTime = (records: EquinoxRecord[]): MoodTimeSeriesPoi
       const d = new Date(r.timestamp);
       const dayKey = getLocalDateKey(d);
       const datePart = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      const timePart = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      const timePart = d
+        .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        .replace(/\s+/g, '')
+        .toLowerCase();
 
       return {
         dateKey: r.id,
-        label: dayCounts[dayKey] > 1 ? `${datePart} · ${timePart}` : datePart,
+        label: dayCounts[dayKey] > 1 ? `${datePart} ${timePart}` : datePart,
         averageMood: r.mood as number,
         entryCount: 1,
       };

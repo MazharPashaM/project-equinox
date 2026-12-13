@@ -135,6 +135,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
           )}
           <Text
             style={[styles.metricLabel, { color: COLORS.textSecondary }]}
+            numberOfLines={2}
             maxFontSizeMultiplier={1.15}
           >
             Mood Check-in
@@ -169,6 +170,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
           )}
           <Text
             style={[styles.metricLabel, { color: COLORS.textSecondary }]}
+            numberOfLines={2}
             maxFontSizeMultiplier={1.15}
           >
             Breathing Sessions
@@ -203,6 +205,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
           )}
           <Text
             style={[styles.metricLabel, { color: COLORS.textSecondary }]}
+            numberOfLines={2}
             maxFontSizeMultiplier={1.15}
           >
             Current Streak

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg, { G, Circle } from 'react-native-svg';
 import { MoodDistributionSlice } from '../utils/insightsAnalytics';
 import { useTheme } from '../theme';
@@ -11,9 +11,11 @@ interface MoodDonutChartProps {
 
 export default function MoodDonutChart({ slices, total }: MoodDonutChartProps) {
   const { COLORS, isDark } = useTheme();
+  const { width } = useWindowDimensions();
 
-  const size = 128;
-  const strokeWidth = 18;
+  const isCompact = width < 360;
+  const size = isCompact ? 112 : width >= 600 ? 140 : 128;
+  const strokeWidth = isCompact ? 16 : 18;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const center = size / 2;
@@ -22,8 +24,8 @@ export default function MoodDonutChart({ slices, total }: MoodDonutChartProps) {
   let cumulativePercent = 0;
 
   return (
-    <View style={styles.container}>
-      <View style={styles.chartWrap}>
+    <View style={[styles.container, { gap: isCompact ? 12 : 16 }]}>
+      <View style={[styles.chartWrap, { width: size, height: size }]}>
         <Svg width={size} height={size} viewBox={'0 0 ' + size + ' ' + size}>
           <G rotation="-90" origin={center + ', ' + center}>
             <Circle

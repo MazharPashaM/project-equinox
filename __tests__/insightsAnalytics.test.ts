@@ -49,7 +49,7 @@ describe('insightsAnalytics', () => {
 
     const series = computeMoodOverTime(records);
     expect(series).toHaveLength(2);
-    expect(series[0].label).toContain('·');
+    expect(series[0].label).not.toBe('Dec 12');
   });
 
   test('filterByAnalyticsPeriod filters 7d, 30d, 90d, and all accurately', () => {

@@ -11,6 +11,7 @@ import {
   TextInput,
   LayoutChangeEvent,
   AccessibilityInfo,
+  useWindowDimensions,
 } from 'react-native';
 import Reanimated, {
   useSharedValue,
@@ -109,6 +110,7 @@ const TabButton: React.FC<TabButtonProps> = ({
 export default function CustomTabBar({ state, navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -294,6 +296,19 @@ export default function CustomTabBar({ state, navigation }: any) {
 
   return (
     <View style={[styles.container, { bottom: bottomOffset }]} pointerEvents="box-none">
+      {/* Subtle bottom gradient fade behind the floating tab bar */}
+      <LinearGradient
+        colors={['transparent', COLORS.backgroundGradient[1]]}
+        style={{
+          position: 'absolute',
+          left: -PADDING_HORIZONTAL,
+          right: -PADDING_HORIZONTAL,
+          bottom: -bottomOffset,
+          height: bottomOffset + PILL_HEIGHT + 28,
+        }}
+        pointerEvents="none"
+      />
+
       {/* Quick Action Menu Modal */}
       <Modal
         visible={modalVisible}
@@ -308,8 +323,8 @@ export default function CustomTabBar({ state, navigation }: any) {
               {
                 opacity: backdropOpacity,
                 backgroundColor: isDark
-                  ? 'rgba(5, 11, 36, 0.65)'
-                  : 'rgba(7, 16, 57, 0.22)',
+                  ? 'rgba(5, 11, 36, 0.72)'
+                  : 'rgba(7, 16, 57, 0.36)',
               },
             ]}
           >
@@ -325,6 +340,7 @@ export default function CustomTabBar({ state, navigation }: any) {
             style={[
               styles.actionMenuContainer,
               {
+                width: Math.min(264, width - 36),
                 marginBottom: bottomOffset + PILL_HEIGHT + 14,
                 opacity: fabAnim,
                 transform: [
