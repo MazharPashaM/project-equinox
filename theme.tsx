@@ -47,6 +47,8 @@ export interface ThemeColors {
   backgroundGradient: readonly [string, string];
   surfaceCard: string;
   surfaceElevated: string;
+  cardGradient: readonly [string, string];
+  cardGlowBorder: string;
   accentElectricBlue: string;
   accentCyan: string;
   accentAmber: string;
@@ -84,15 +86,17 @@ export const DARK_COLORS: ThemeColors = {
   backgroundPrimary: '#071039',
   backgroundSecondary: '#0A1C38',
   backgroundGradient: ['#071039', '#0A1C38'],
-  surfaceCard: '#112340',
-  surfaceElevated: '#1A2F50',
+  surfaceCard: '#0E1F42',
+  surfaceElevated: '#182E58',
+  cardGradient: ['#152C5B', '#0C1B3B'],
+  cardGlowBorder: 'rgba(25, 207, 240, 0.28)',
   accentElectricBlue: '#087EF5',
   accentCyan: '#19CFF0',
   accentAmber: '#FCA311',
   textPrimary: '#FFFFFF',
   textSecondary: '#A9B9D1',
   textMuted: '#6E82A6',
-  border: '#1E3150',
+  border: 'rgba(25, 207, 240, 0.22)',
   statusDanger: '#FF747D',
   primaryAccent: '#19CFF0',
   accentSoft: 'rgba(25, 207, 240, 0.14)',
@@ -124,14 +128,16 @@ export const LIGHT_COLORS: ThemeColors = {
   backgroundSecondary: '#FFFFFF',
   backgroundGradient: ['#F9FBFF', '#EFF5FF'],
   surfaceCard: '#FFFFFF',
-  surfaceElevated: '#EEF4FF',
+  surfaceElevated: '#EDF4FF',
+  cardGradient: ['#FFFFFF', '#EAF3FF'],
+  cardGlowBorder: 'rgba(8, 126, 245, 0.22)',
   accentElectricBlue: '#087EF5',
   accentCyan: '#0CAAC9',
   accentAmber: '#F59E0B',
   textPrimary: '#071039',
   textSecondary: '#5A6B8C',
   textMuted: '#8B9BB8',
-  border: 'rgba(8, 126, 245, 0.09)',
+  border: 'rgba(8, 126, 245, 0.18)',
   statusDanger: '#E63946',
   primaryAccent: '#087EF5',
   accentSoft: '#E8F2FF',

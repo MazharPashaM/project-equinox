@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated, Easing, AccessibilityInfo } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, FontAwesome5 } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme } from '../theme';
 import { SkeletonBox } from './Skeleton';
@@ -95,13 +96,15 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
     (data.moodCompletedToday || data.breathingSessionsToday > 0 || data.streakDays > 0);
 
   return (
-    <View
+    <LinearGradient
+      colors={COLORS.cardGradient}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
       style={[
         styles.containerCard,
         CARD_SHADOW,
         {
-          backgroundColor: COLORS.surfaceCard,
-          borderColor: COLORS.border,
+          borderColor: COLORS.cardGlowBorder,
         },
       ]}
       accessible
@@ -333,7 +336,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
           />
         )}
       </View>
-    </View>
+    </LinearGradient>
   );
 }
 

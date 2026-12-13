@@ -39,7 +39,7 @@ export default function RibbonMeshBackground() {
 
     driftA.value = withRepeat(
       withTiming(1, {
-        duration: 26000,
+        duration: 8500,
         easing: Easing.inOut(Easing.sin),
       }),
       -1,
@@ -48,7 +48,7 @@ export default function RibbonMeshBackground() {
 
     driftB.value = withRepeat(
       withTiming(1, {
-        duration: 32000,
+        duration: 11000,
         easing: Easing.inOut(Easing.sin),
       }),
       -1,
@@ -58,17 +58,17 @@ export default function RibbonMeshBackground() {
 
   const orb1Style = useAnimatedStyle(() => ({
     transform: [
-      { translateX: (driftA.value - 0.5) * 26 },
-      { translateY: (driftB.value - 0.5) * 20 },
-      { scale: 1 + driftA.value * 0.06 },
+      { translateX: (driftA.value - 0.5) * 110 },
+      { translateY: (driftB.value - 0.5) * 84 },
+      { scale: 0.96 + driftA.value * 0.14 },
     ],
   }));
 
   const orb2Style = useAnimatedStyle(() => ({
     transform: [
-      { translateX: (0.5 - driftB.value) * 30 },
-      { translateY: (driftA.value - 0.5) * 24 },
-      { scale: 1.04 - driftB.value * 0.05 },
+      { translateX: (0.5 - driftB.value) * 116 },
+      { translateY: (driftA.value - 0.5) * 90 },
+      { scale: 1.08 - driftB.value * 0.12 },
     ],
   }));
 

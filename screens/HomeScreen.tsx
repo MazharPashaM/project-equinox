@@ -604,17 +604,13 @@ export default function HomeScreen({ navigation }: any) {
 
           <Animated.View needsOffscreenAlphaCompositing style={[styles.sectionGap, getEntranceStyle(animQuote, 12)]}>
             <LinearGradient
-              colors={
-                isDark
-                  ? (['#10264C', '#0D1F40'] as const)
-                  : (['#FFFFFF', '#F2F7FF'] as const)
-              }
+              colors={COLORS.cardGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={[
                 styles.quoteCard,
                 CARD_SHADOW,
-                { borderColor: COLORS.border },
+                { borderColor: COLORS.cardGlowBorder },
               ]}
               accessible
               accessibilityLabel={'Daily mindfulness quote: ' + dailyQuote}
