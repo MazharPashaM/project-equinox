@@ -3,6 +3,7 @@ import {
   View,
   Text,
   StyleSheet,
+  ScrollView,
   TouchableOpacity,
   Animated,
   Image,
@@ -19,6 +20,7 @@ import { globalNavDirection } from '../components/CustomTabBar';
 import PressableCard from '../components/PressableCard';
 import DailyProgressRow, { DailyProgressData } from '../components/DailyProgressRow';
 import FirstTimeGuideModal, { FIRST_TIME_GUIDE_KEY } from '../components/FirstTimeGuideModal';
+import MotionSection from '../components/MotionSection';
 import { SENSITIVE_STORAGE_KEYS, getSensitiveJson } from '../utils/secureStorage';
 import { loadActiveCheckins } from '../utils/demoData';
 import { useResponsiveLayout } from '../utils/responsive';
@@ -477,11 +479,11 @@ export default function HomeScreen({ navigation }: any) {
 
   return (
     <>
-      <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+      <View style={styles.container}>
         <AmbientBackground />
 
-        <Animated.ScrollView
-          style={[styles.scrollView, { transform: [{ translateX: slideAnim }] }]}
+        <ScrollView
+          style={styles.scrollView}
           contentContainerStyle={[
             styles.scrollContent,
             {
@@ -495,7 +497,7 @@ export default function HomeScreen({ navigation }: any) {
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <Animated.View needsOffscreenAlphaCompositing style={[styles.topHeader, getEntranceStyle(animHeader, 8)]}>
+          <MotionSection index={0} style={styles.topHeader}>
             <View style={[styles.logoShadowWrap, !isDark && styles.logoShadowLight]}>
               <Image
                 source={require('../assets/Equinox Logo.png')}
@@ -526,9 +528,9 @@ export default function HomeScreen({ navigation }: any) {
                 />
               </Animated.View>
             </TouchableOpacity>
-          </Animated.View>
+          </MotionSection>
 
-          <Animated.View needsOffscreenAlphaCompositing style={[styles.calendarSection, getEntranceStyle(animCalendar, 10)]}>
+          <MotionSection index={1} style={styles.calendarSection}>
             <View style={styles.dateHeaderCenter}>
               <Text
                 style={[styles.todayText, { color: COLORS.textPrimary }]}
@@ -600,9 +602,9 @@ export default function HomeScreen({ navigation }: any) {
                 );
               })}
             </View>
-          </Animated.View>
+          </MotionSection>
 
-          <Animated.View needsOffscreenAlphaCompositing style={[styles.sectionGap, getEntranceStyle(animQuote, 12)]}>
+          <MotionSection index={2} style={styles.sectionGap}>
             <LinearGradient
               colors={COLORS.cardGradient}
               start={{ x: 0, y: 0 }}
@@ -637,14 +639,14 @@ export default function HomeScreen({ navigation }: any) {
                 “{dailyQuote}”
               </Text>
             </LinearGradient>
-          </Animated.View>
+          </MotionSection>
 
-          <Animated.View needsOffscreenAlphaCompositing style={getEntranceStyle(animProgress, 12)}>
+          <MotionSection index={3}>
             <DailyProgressRow data={progressData} />
-          </Animated.View>
+          </MotionSection>
 
           {progressData.isLoaded && !progressData.moodCompletedToday && (
-            <Animated.View needsOffscreenAlphaCompositing style={[styles.sectionGap, getEntranceStyle(animCheckIn, 12)]}>
+            <MotionSection index={4} style={styles.sectionGap}>
               <PressableCard
                 onPress={() => navigation.navigate('CheckIn')}
                 reduceMotion={reduceMotion}
@@ -701,10 +703,10 @@ export default function HomeScreen({ navigation }: any) {
                   </View>
                 </LinearGradient>
               </PressableCard>
-            </Animated.View>
+            </MotionSection>
           )}
 
-          <Animated.View needsOffscreenAlphaCompositing style={[styles.featureGrid, getEntranceStyle(animFeatures, 12)]}>
+          <MotionSection index={5} style={styles.featureGrid}>
             <PressableCard
               onPress={() => navigation.navigate('Trend')}
               reduceMotion={reduceMotion}
@@ -810,9 +812,9 @@ export default function HomeScreen({ navigation }: any) {
                 </View>
               </LinearGradient>
             </PressableCard>
-          </Animated.View>
-        </Animated.ScrollView>
-      </LinearGradient>
+          </MotionSection>
+        </ScrollView>
+      </View>
 
       <FirstTimeGuideModal
         visible={showFirstTimeGuide}

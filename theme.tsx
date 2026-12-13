@@ -237,11 +237,9 @@ export const USE_RIBBON_MESH_BACKGROUND = true;
 export const AmbientBackground: React.FC = () => {
   const { COLORS: activeColors, isDark } = useTheme();
 
+  // Root ThemeProvider renders the single shared RibbonMeshBackground when enabled
   if (USE_RIBBON_MESH_BACKGROUND) {
-    // Lazy-require avoids circular import between theme.tsx and RibbonMeshBackground.tsx
-    const RibbonMeshBackground =
-      require('./components/RibbonMeshBackground').default;
-    return <RibbonMeshBackground />;
+    return null;
   }
 
   const topOpacity = isDark ? '0.12' : '0.14';
@@ -490,6 +488,8 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
         onLayout={handleLayout}
         style={{ flex: 1, backgroundColor: activeColors.backgroundPrimary }}
       >
+        {USE_RIBBON_MESH_BACKGROUND &&
+          React.createElement(require('./components/RibbonMeshBackground').default)}
         {/* Main App Content */}
         <View style={{ flex: 1 }}>{children}</View>
 

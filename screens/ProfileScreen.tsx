@@ -20,6 +20,7 @@ import SpringModal from '../components/SpringModal';
 import FirstTimeGuideModal from '../components/FirstTimeGuideModal';
 import TrustedContactsSection from '../components/TrustedContactsSection';
 import AnimatedSwitch from '../components/AnimatedSwitch';
+import MotionSection from '../components/MotionSection';
 import {
   saveTrialFeedback,
   trackTrialAction,
@@ -656,39 +657,38 @@ export default function ProfileScreen({ navigation }: any) {
   const bottomPadding = Math.max(insets.bottom, 16) + 124;
 
   return (
-    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
-      <AmbientBackground />
+      <View style={styles.container}>
+        <AmbientBackground />
 
-      {/* Safe-area top scrim */}
-      <LinearGradient
-        colors={[COLORS.backgroundGradient[0], 'transparent']}
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: insets.top + 14,
-          zIndex: 10,
-        }}
-        pointerEvents="none"
-      />
+        {/* Safe-area top scrim */}
+        <LinearGradient
+          colors={[COLORS.backgroundGradient[0], 'transparent']}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: insets.top + 14,
+            zIndex: 10,
+          }}
+          pointerEvents="none"
+        />
 
-      <Animated.ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: topPadding,
-            paddingBottom: bottomPadding,
-            paddingHorizontal: horizontalPadding,
-            maxWidth: contentMaxWidth,
-            width: '100%',
-            alignSelf: 'center',
-          },
-        ]}
-        showsVerticalScrollIndicator={false}
-        style={{ transform: [{ translateX: animBg }] }}
-      >
-        <Animated.View needsOffscreenAlphaCompositing style={[styles.headerContainer, getSlideStyle(animHeader)]}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingTop: topPadding,
+              paddingBottom: bottomPadding,
+              paddingHorizontal: horizontalPadding,
+              maxWidth: contentMaxWidth,
+              width: '100%',
+              alignSelf: 'center',
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <MotionSection index={0} style={styles.headerContainer}>
           <View style={styles.headerTextCol}>
             <Text
               style={[styles.title, { color: COLORS.textPrimary }]}
@@ -719,15 +719,14 @@ export default function ProfileScreen({ navigation }: any) {
               />
             </Animated.View>
           </TouchableOpacity>
-        </Animated.View>
+        </MotionSection>
 
-        <Animated.View
-          needsOffscreenAlphaCompositing
+        <MotionSection
+          index={1}
           style={[
             styles.idCard,
             CARD_SHADOW,
             { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-            getSlideStyle(animIdCard),
           ]}
         >
           <View style={styles.idCardLeft}>
@@ -773,9 +772,9 @@ export default function ProfileScreen({ navigation }: any) {
               color={isDark ? COLORS.textPrimary : COLORS.primaryAccent}
             />
           </TouchableOpacity>
-        </Animated.View>
+        </MotionSection>
 
-        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animStats)]}>
+        <MotionSection index={2} style={styles.section}>
           <View
             style={[
               styles.statsRow,
@@ -829,9 +828,9 @@ export default function ProfileScreen({ navigation }: any) {
               </Text>
             </View>
           </View>
-        </Animated.View>
+        </MotionSection>
 
-        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animToolkit)]}>
+        <MotionSection index={3} style={styles.section}>
           <Text
             style={[styles.sectionTitle, { color: COLORS.textPrimary }]}
             maxFontSizeMultiplier={1.25}
@@ -940,9 +939,9 @@ export default function ProfileScreen({ navigation }: any) {
               </Text>
             </View>
           </TactilePress>
-        </Animated.View>
+        </MotionSection>
 
-        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animSettings)]}>
+        <MotionSection index={4} style={styles.section}>
           <Text
             style={[styles.sectionTitle, { color: COLORS.textPrimary }]}
             maxFontSizeMultiplier={1.25}
@@ -1140,9 +1139,9 @@ export default function ProfileScreen({ navigation }: any) {
               />
             </TactilePress>
           </View>
-        </Animated.View>
+        </MotionSection>
 
-        <Animated.View style={[styles.eraseBtnContainer, getSlideStyle(animErase)]}>
+        <MotionSection index={5} style={styles.eraseBtnContainer}>
           {isDemoToolsAllowed() && (
             <TouchableOpacity
               onPress={() => (demoMode ? handleExitDemoMode() : setShowAdvancedSampleModal(true))}
@@ -1175,8 +1174,8 @@ export default function ProfileScreen({ navigation }: any) {
               Erase all app data
             </Text>
           </TouchableOpacity>
-        </Animated.View>
-      </Animated.ScrollView>
+        </MotionSection>
+      </ScrollView>
 
       <SpringModal
         visible={showDeleteDayModal}
@@ -1799,7 +1798,7 @@ export default function ProfileScreen({ navigation }: any) {
           <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>Got it</Text>
         </TouchableOpacity>
       </SpringModal>
-    </LinearGradient>
+    </View>
   );
 }
 

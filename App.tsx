@@ -53,7 +53,10 @@ function MainTabs() {
   return (
     <Tab.Navigator
       tabBar={(props) => <CustomTabBar {...props} />}
-      screenOptions={{ headerShown: false }}
+      screenOptions={{
+        headerShown: false,
+        sceneStyle: { backgroundColor: 'transparent' },
+      }}
     >
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="QuoteViewer" component={QuoteViewerScreen} />
@@ -72,7 +75,7 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
       ...baseTheme,
       colors: {
         ...baseTheme.colors,
-        background: COLORS.backgroundPrimary,
+        background: 'transparent',
         card: COLORS.surfaceCard,
         text: COLORS.textPrimary,
         border: COLORS.border,
@@ -93,7 +96,8 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
           initialRouteName={isFirstLaunch ? 'Onboarding' : 'MainTabs'}
           screenOptions={{
             headerShown: false,
-            animation: 'fade',
+            animation: 'fade_from_bottom',
+            contentStyle: { backgroundColor: 'transparent' },
           }}
         >
           <Stack.Screen name="Onboarding" component={OnboardingScreen} />

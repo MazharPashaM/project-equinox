@@ -8,7 +8,6 @@ import {
   Animated,
   StatusBar,
   Linking,
-  useWindowDimensions,
   AccessibilityInfo,
   ScrollView,
 } from 'react-native';
@@ -19,6 +18,7 @@ import { Feather } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
 import SpringModal from '../components/SpringModal';
 import TrustedContactsSection from '../components/TrustedContactsSection';
+import MotionSection from '../components/MotionSection';
 import {
   CampusSupportConfig,
   CustomEmergencyContact,
@@ -173,13 +173,14 @@ export default function CounsellorScreen({ navigation }: any) {
     : COLORS.breathingGradient;
 
   return (
-    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+    <View style={styles.container}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <AmbientBackground />
 
-      <Animated.View
-        needsOffscreenAlphaCompositing
-        style={[styles.header, { paddingTop: topPadding }, getSlideStyle(animHeader, 8)]}
+      <MotionSection
+        index={0}
+        offsetY={10}
+        style={[styles.header, { paddingTop: topPadding }]}
       >
         <TouchableOpacity
           onPress={() => navigation.goBack()}
@@ -202,14 +203,14 @@ export default function CounsellorScreen({ navigation }: any) {
           Support
         </Text>
         <View style={styles.headerSpacer} />
-      </Animated.View>
+      </MotionSection>
 
-      <Animated.ScrollView
+      <ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
         showsVerticalScrollIndicator={false}
-        style={{ flex: 1, transform: [{ translateX: screenSlideAnim }] }}
+        style={{ flex: 1 }}
       >
-        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animCard1)]}>
+        <MotionSection index={1} offsetY={12} style={styles.section}>
           <Text
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}
@@ -313,9 +314,9 @@ export default function CounsellorScreen({ navigation }: any) {
               </TouchableOpacity>
             )}
           </View>
-        </Animated.View>
+        </MotionSection>
 
-        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animCard2)]}>
+        <MotionSection index={2} offsetY={12} style={styles.section}>
           <Text
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}
@@ -406,9 +407,9 @@ export default function CounsellorScreen({ navigation }: any) {
               </View>
             </TouchableOpacity>
           ))}
-        </Animated.View>
+        </MotionSection>
 
-        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animCard3)]}>
+        <MotionSection index={3} offsetY={12} style={styles.section}>
           <View
             style={[
               styles.infoBox,
@@ -431,8 +432,8 @@ export default function CounsellorScreen({ navigation }: any) {
               {NON_CLINICAL_DISCLAIMER} Equinox never shares your check-in logs.
             </Text>
           </View>
-        </Animated.View>
-      </Animated.ScrollView>
+        </MotionSection>
+      </ScrollView>
 
       <SpringModal visible={showBookingModal} onClose={() => setShowBookingModal(false)}>
         <Text
@@ -625,7 +626,7 @@ export default function CounsellorScreen({ navigation }: any) {
           </LinearGradient>
         </TouchableOpacity>
       </SpringModal>
-    </LinearGradient>
+    </View>
   );
 }
 

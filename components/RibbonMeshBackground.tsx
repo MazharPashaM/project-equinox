@@ -3,7 +3,6 @@ import { StyleSheet, View } from 'react-native';
 import Svg, {
   Defs,
   LinearGradient as SvgLinearGradient,
-  Pattern,
   RadialGradient,
   Rect,
   Stop,
@@ -85,8 +84,6 @@ export default function RibbonMeshBackground() {
         skyPeak: 0.18,
         midnightColor: '#02006F',
         midnightPeak: 0.72,
-        grainColor: '#FFFFFF',
-        grainOpacity: '0.032',
       }
     : {
         baseTop: '#F7F3FF',
@@ -100,8 +97,6 @@ export default function RibbonMeshBackground() {
         skyPeak: 0.46,
         midnightColor: '#4834F7',
         midnightPeak: 0.28,
-        grainColor: '#071039',
-        grainOpacity: '0.028',
       };
 
   return (
@@ -181,37 +176,6 @@ export default function RibbonMeshBackground() {
           <Rect x="0" y="0" width="100" height="100" fill="url(#midnightBlob)" />
         </Svg>
       </Animated.View>
-
-      {/* Static micro film-grain texture overlay */}
-      <Svg
-        width="100%"
-        height="100%"
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-      >
-        <Defs>
-          <Pattern
-            id="filmGrain"
-            width="16"
-            height="16"
-            patternUnits="userSpaceOnUse"
-          >
-            <Rect x="1" y="2" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="5" y="1" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="9" y="4" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="13" y="2" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="3" y="7" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="7" y="9" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="11" y="6" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="15" y="8" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="2" y="12" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="6" y="14" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="10" y="11" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-            <Rect x="14" y="15" width="1" height="1" fill={palette.grainColor} fillOpacity={palette.grainOpacity} />
-          </Pattern>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill="url(#filmGrain)" />
-      </Svg>
     </View>
   );
 }

@@ -21,6 +21,7 @@ import SpringModal from '../components/SpringModal';
 import MoodDonutChart from '../components/MoodDonutChart';
 import EntryDetailModal from '../components/EntryDetailModal';
 import AnimatedCountUp from '../components/AnimatedCountUp';
+import MotionSection from '../components/MotionSection';
 import { SkeletonBox, SkeletonText, TrendScreenSkeleton } from '../components/Skeleton';
 import {
   AnalyticsPeriod,
@@ -667,44 +668,44 @@ export default function TrendScreen() {
   const bottomPadding = Math.max(insets.bottom, 16) + 120;
 
   return (
-    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
-      <AmbientBackground />
+      <View style={styles.container}>
+        <AmbientBackground />
 
-      {/* Safe-area top scrim so scrolled content never collides with the status bar */}
-      <LinearGradient
-        colors={[COLORS.backgroundGradient[0], 'transparent']}
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: insets.top + 14,
-          zIndex: 10,
-        }}
-        pointerEvents="none"
-      />
+        {/* Safe-area top scrim so scrolled content never collides with the status bar */}
+        <LinearGradient
+          colors={[COLORS.backgroundGradient[0], 'transparent']}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: insets.top + 14,
+            zIndex: 10,
+          }}
+          pointerEvents="none"
+        />
 
-      {isLoading ? (
-        <TrendScreenSkeleton topPadding={topPadding} />
-      ) : (
-        <Animated.ScrollView
-          contentContainerStyle={[
-            styles.scrollContent,
-            {
-              paddingTop: topPadding,
-              paddingBottom: bottomPadding,
-              paddingHorizontal: horizontalPadding,
-              maxWidth: contentMaxWidth,
-              width: '100%',
-              alignSelf: 'center',
-            },
-          ]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          style={{ flex: 1, transform: [{ translateX: slideAnim }] }}
-        >
-          {/* Header */}
-          <Animated.View style={[styles.headerRow, getEntranceStyle(animHeader, 8)]}>
+        {isLoading ? (
+          <TrendScreenSkeleton topPadding={topPadding} />
+        ) : (
+          <ScrollView
+            contentContainerStyle={[
+              styles.scrollContent,
+              {
+                paddingTop: topPadding,
+                paddingBottom: bottomPadding,
+                paddingHorizontal: horizontalPadding,
+                maxWidth: contentMaxWidth,
+                width: '100%',
+                alignSelf: 'center',
+              },
+            ]}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={{ flex: 1 }}
+          >
+            {/* Header */}
+            <MotionSection index={0} style={styles.headerRow}>
             {isSelectionMode ? (
               <View style={styles.selectionBar}>
                 <TouchableOpacity onPress={() => setSelectedForDelete([])}>
@@ -730,19 +731,18 @@ export default function TrendScreen() {
                 Insights
               </Text>
             )}
-          </Animated.View>
+          </MotionSection>
 
           {/* Compact Overview Strip */}
-          <Animated.View
-            needsOffscreenAlphaCompositing
-            style={[
-              getEntranceStyle(animOverview, 12),
-              styles.overviewCard,
-              CARD_SHADOW,
-              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-              datasetAnimatedStyle,
-            ]}
-          >
+          <MotionSection index={1}>
+            <Animated.View
+              style={[
+                styles.overviewCard,
+                CARD_SHADOW,
+                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                datasetAnimatedStyle,
+              ]}
+            >
             <View style={styles.overviewCol}>
               <AnimatedCountUp
                 value={overviewStats.totalMoodEntries}
@@ -781,19 +781,19 @@ export default function TrendScreen() {
                 Streak
               </Text>
             </View>
-          </Animated.View>
+            </Animated.View>
+          </MotionSection>
 
           {/* Working AI Summary Card */}
-          <Animated.View
-            needsOffscreenAlphaCompositing
-            style={[
-              getEntranceStyle(animAi, 12),
-              styles.card,
-              CARD_SHADOW,
-              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-              datasetAnimatedStyle,
-            ]}
-          >
+          <MotionSection index={2}>
+            <Animated.View
+              style={[
+                styles.card,
+                CARD_SHADOW,
+                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                datasetAnimatedStyle,
+              ]}
+            >
             <View style={styles.cardHeader}>
               <View style={styles.aiTitleGroup}>
                 <Ionicons name="sparkles" size={16} color={COLORS.primaryAccent} />
@@ -837,10 +837,11 @@ export default function TrendScreen() {
             <Text style={[styles.cardSub, { color: COLORS.textMuted, marginTop: 6, fontSize: 11 }]}>
               Descriptive observations based on your entries—not a clinical or medical conclusion.
             </Text>
-          </Animated.View>
+            </Animated.View>
+          </MotionSection>
 
           {/* Period Pills + Mood Over Time + Distribution */}
-          <Animated.View needsOffscreenAlphaCompositing style={getEntranceStyle(animChart, 12)}>
+          <MotionSection index={3}>
             <View style={styles.periodRow}>
               {ANALYTICS_PERIODS.map((p) => {
                 const active = analyticsPeriod === p.key;
@@ -985,10 +986,10 @@ export default function TrendScreen() {
                 </>
               )}
             </Animated.View>
-          </Animated.View>
+          </MotionSection>
 
           {/* Records Section */}
-          <Animated.View needsOffscreenAlphaCompositing style={getEntranceStyle(animRecords, 12)}>
+          <MotionSection index={4}>
             <Text style={[styles.sectionTitle, { color: COLORS.textPrimary }]}>
               Your Records
             </Text>
@@ -1150,8 +1151,8 @@ export default function TrendScreen() {
                 </View>
               ))
             )}
-          </Animated.View>
-        </Animated.ScrollView>
+          </MotionSection>
+        </ScrollView>
       )}
 
       <EntryDetailModal
@@ -1242,7 +1243,7 @@ export default function TrendScreen() {
           </TouchableOpacity>
         </View>
       </SpringModal>
-    </LinearGradient>
+    </View>
   );
 }
 
