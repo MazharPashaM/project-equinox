@@ -29,6 +29,7 @@ import {
   generateStableRecordId,
   persistPhotoToAppStorage,
 } from '../utils/photoStorage';
+import { triggerImpactHaptic, triggerSelectionHaptic } from '../utils/haptics';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, SHADOWS, useTheme } from '../theme';
 
@@ -556,6 +557,7 @@ export default function CustomTabBar({ state, navigation }: any) {
             const { icon, label } = getTabMeta(route.name);
 
             const onPress = () => {
+              triggerSelectionHaptic();
               globalNavDirection = index > state.index ? 'right' : 'left';
               const event = navigation.emit({
                 type: 'tabPress',
@@ -585,7 +587,10 @@ export default function CustomTabBar({ state, navigation }: any) {
         </Animated.View>
 
         <TouchableOpacity
-          onPress={toggleMenu}
+          onPress={() => {
+            triggerImpactHaptic('light');
+            toggleMenu();
+          }}
           activeOpacity={0.88}
           style={[
             styles.fabShadow,

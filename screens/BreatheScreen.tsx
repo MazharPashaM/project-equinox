@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
-  Easing,
   AccessibilityInfo,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -15,6 +14,7 @@ import Svg, { Path } from 'react-native-svg';
 import Reanimated, {
   useSharedValue,
   useAnimatedProps,
+  useAnimatedStyle,
   withTiming,
   Easing as ReanimatedEasing,
   cancelAnimation,
@@ -23,6 +23,12 @@ import { Feather } from '@expo/vector-icons';
 import { RADIUS, useTheme, AmbientBackground } from '../theme';
 import { trackTrialAction } from '../utils/trialTelemetry';
 import { getSensitiveItem, setSensitiveItem } from '../utils/secureStorage';
+import { useResponsiveLayout } from '../utils/responsive';
+import {
+  triggerImpactHaptic,
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+} from '../utils/haptics';
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 
@@ -45,6 +51,8 @@ const DAILY_BREATHE_KEY = 'equinox_daily_breathe_count';
 export default function BreatheScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width, height, contentMaxWidth } = useResponsiveLayout();
+  const circleSize = Math.min(210, Math.round(width * 0.54), Math.round(height * 0.28));
 
   const [selectedSeconds, setSelectedSeconds] = useState(120);
   const [timeLeft, setTimeLeft] = useState(120);
@@ -55,8 +63,8 @@ export default function BreatheScreen({ navigation }: any) {
   const [pathLength, setPathLength] = useState(600);
   const progress = useSharedValue(0);
   const phaseIndexValue = useSharedValue(0);
+  const circleScale = useSharedValue(1);
 
-  const circleScale = useRef(new Animated.Value(1)).current;
   const screenEntrance = useRef(new Animated.Value(1)).current;
   const completedSessionRef = useRef(false);
 
@@ -107,15 +115,15 @@ export default function BreatheScreen({ navigation }: any) {
   useEffect(() => {
     if (!isRunning) {
       cancelAnimation(progress);
-      Animated.timing(circleScale, {
-        toValue: 1,
-        duration: 260,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
+      cancelAnimation(circleScale);
+      circleScale.value = withTiming(1, {
+        duration: 240,
+        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+      });
       return;
     }
 
+    triggerImpactHaptic('light');
     phaseIndexValue.value = currentPhaseIndex;
     progress.value = 0;
     progress.value = withTiming(1, {
@@ -124,31 +132,25 @@ export default function BreatheScreen({ navigation }: any) {
     });
 
     if (reduceMotion) {
-      circleScale.setValue(1);
+      circleScale.value = 1;
       return;
     }
 
     if (currentPhaseIndex === 0) {
-      Animated.timing(circleScale, {
-        toValue: 1.18,
+      circleScale.value = withTiming(1.16, {
         duration: activePhase.duration * 1000,
-        easing: Easing.inOut(Easing.sin),
-        useNativeDriver: true,
-      }).start();
+        easing: ReanimatedEasing.inOut(ReanimatedEasing.sin),
+      });
     } else if (currentPhaseIndex === 2) {
-      Animated.timing(circleScale, {
-        toValue: 0.92,
+      circleScale.value = withTiming(0.92, {
         duration: activePhase.duration * 1000,
-        easing: Easing.inOut(Easing.sin),
-        useNativeDriver: true,
-      }).start();
+        easing: ReanimatedEasing.inOut(ReanimatedEasing.sin),
+      });
     } else {
-      Animated.timing(circleScale, {
-        toValue: currentPhaseIndex === 1 ? 1.18 : 0.92,
-        duration: 250,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
+      circleScale.value = withTiming(currentPhaseIndex === 1 ? 1.16 : 0.92, {
+        duration: 240,
+        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+      });
     }
   }, [isRunning, currentPhaseIndex, activePhase.duration, reduceMotion, progress, phaseIndexValue, circleScale]);
 
@@ -163,6 +165,7 @@ export default function BreatheScreen({ navigation }: any) {
           setCompleted(true);
           if (!completedSessionRef.current) {
             completedSessionRef.current = true;
+            triggerSuccessHaptic();
             getSensitiveItem(DAILY_BREATHE_KEY)
               .then((raw) => {
                 const count = raw ? parseInt(raw, 10) || 0 : 0;
@@ -187,7 +190,12 @@ export default function BreatheScreen({ navigation }: any) {
     };
   });
 
+  const circleAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: circleScale.value }],
+  }));
+
   const handleSelectDuration = (secs: number) => {
+    triggerSelectionHaptic();
     completedSessionRef.current = false;
     setIsRunning(false);
     setCompleted(false);
@@ -197,6 +205,7 @@ export default function BreatheScreen({ navigation }: any) {
   };
 
   const handleToggleRun = () => {
+    triggerImpactHaptic('light');
     if (completed) {
       completedSessionRef.current = false;
       setCompleted(false);
@@ -233,6 +242,9 @@ export default function BreatheScreen({ navigation }: any) {
           {
             paddingTop: topPadding,
             paddingBottom: bottomPadding,
+            maxWidth: contentMaxWidth,
+            width: '100%',
+            alignSelf: 'center',
             opacity: screenEntrance,
             transform: [
               {
@@ -295,20 +307,23 @@ export default function BreatheScreen({ navigation }: any) {
         </View>
 
         <View style={styles.centerStage}>
-          <Animated.View
+          <Reanimated.View
             style={[
               styles.breathCircle,
               CARD_SHADOW,
               {
+                width: circleSize,
+                height: circleSize,
+                borderRadius: circleSize / 2,
                 backgroundColor: COLORS.surfaceCard,
                 borderColor: COLORS.primaryAccent,
-                transform: [{ scale: circleScale }],
               },
+              circleAnimatedStyle,
             ]}
           >
             <Svg
-              width={210}
-              height={210}
+              width={circleSize}
+              height={circleSize}
               viewBox="0 0 210 210"
               style={styles.svgOverlay}
             >
@@ -341,7 +356,7 @@ export default function BreatheScreen({ navigation }: any) {
             <Text style={[styles.clockText, { color: COLORS.textPrimary }]}>
               {formatClock(timeLeft)}
             </Text>
-          </Animated.View>
+          </Reanimated.View>
 
           <Text style={[styles.instructionText, { color: COLORS.textSecondary }]}>
             {completed

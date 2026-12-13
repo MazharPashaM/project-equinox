@@ -58,6 +58,7 @@ import {
   getCustomEmergencyContacts,
 } from '../utils/supportConfig';
 import { useResponsiveLayout } from '../utils/responsive';
+import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
 
 interface DayEntryGroup {
   dateKey: string;
@@ -403,6 +404,7 @@ export default function ProfileScreen({ navigation }: any) {
   };
 
   const handleThemeToggle = (e: any) => {
+    triggerSelectionHaptic();
     const { pageX, pageY } = e.nativeEvent;
     const nextTheme = isDark ? 'light' : 'dark';
     toggleTheme(pageX, pageY);
@@ -421,6 +423,7 @@ export default function ProfileScreen({ navigation }: any) {
   };
 
   const handleNotifs = async () => {
+    triggerSelectionHaptic();
     const next = !notifsEnabled;
     const result = await setDailyRemindersEnabled(next);
     setNotifsEnabled(result.prefs.dailyRemindersEnabled);
@@ -448,6 +451,7 @@ export default function ProfileScreen({ navigation }: any) {
   };
 
   const handleToggleWellbeingPrompts = async () => {
+    triggerSelectionHaptic();
     const next = !wellbeingPromptsEnabled;
     const updated = await setWellbeingPromptsEnabled(next);
     setWellbeingPromptsEnabledState(updated.wellbeingPromptsEnabled);
@@ -460,12 +464,14 @@ export default function ProfileScreen({ navigation }: any) {
   };
 
   const handleToggleTelemetryConsent = async () => {
+    triggerSelectionHaptic();
     const next = !telemetryConsent;
     const updated = await setPrivacyConsent({ telemetryConsent: next });
     setTelemetryConsent(updated.telemetryConsent);
   };
 
   const handleToggleAiConsent = async () => {
+    triggerSelectionHaptic();
     const next = !aiConsent;
     const updated = await setPrivacyConsent({ aiSummaryConsent: next });
     setAiConsent(updated.aiSummaryConsent);
@@ -553,6 +559,7 @@ export default function ProfileScreen({ navigation }: any) {
       );
     } finally {
       setIsSendingFeedback(false);
+      triggerSuccessHaptic();
     }
   };
 

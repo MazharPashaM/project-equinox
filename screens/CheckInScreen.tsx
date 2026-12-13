@@ -35,6 +35,7 @@ import {
   sendWellbeingSupportNotificationIfAllowed,
 } from '../utils/notificationService';
 import { generateStableRecordId } from '../utils/photoStorage';
+import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
 
 const MOODS = [
   { label: 'BAD', value: 1, color: '#1D59BB' },
@@ -446,6 +447,7 @@ export default function CheckInScreen({ navigation, route }: any) {
         onPanResponderRelease: () => {
           const step = sliderWidth / 4;
           const snapped = Math.round(sliderVal.current / step) * step;
+          triggerSelectionHaptic();
           moveSliderTo(snapped);
         },
       }),
@@ -476,6 +478,7 @@ export default function CheckInScreen({ navigation, route }: any) {
 
   const toggleSelection = useCallback(
     (id: string, setList: React.Dispatch<React.SetStateAction<string[]>>) => {
+      triggerSelectionHaptic();
       setList((previous) => {
         if (previous.includes(id)) return previous.filter((item) => item !== id);
         if (previous.length < 10) return [...previous, id];
@@ -618,7 +621,7 @@ export default function CheckInScreen({ navigation, route }: any) {
       });
 
       await checkLowMoodAlerts(checkinsArray);
-
+      triggerSuccessHaptic();
       setCurrentStep(5);
 
       if (reduceMotion) {

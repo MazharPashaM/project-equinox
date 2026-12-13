@@ -1,13 +1,19 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import {
   Pressable,
-  Animated,
   StyleProp,
   ViewStyle,
   GestureResponderEvent,
   AccessibilityRole,
   AccessibilityState,
 } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { triggerImpactHaptic, triggerSelectionHaptic } from '../utils/haptics';
 
 interface PressableCardProps {
   children: React.ReactNode;
@@ -21,6 +27,7 @@ interface PressableCardProps {
   reduceMotion?: boolean;
   scaleTo?: number;
   disabled?: boolean;
+  haptic?: 'light' | 'selection' | 'none';
 }
 
 export default function PressableCard({
@@ -33,56 +40,40 @@ export default function PressableCard({
   accessibilityRole = 'button',
   accessibilityState,
   reduceMotion = false,
-  scaleTo = 0.965,
+  scaleTo = 0.968,
   disabled = false,
+  haptic = 'light',
 }: PressableCardProps) {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const tapSheenAnim = useRef(new Animated.Value(0)).current;
+  const scale = useSharedValue(1);
+  const sheen = useSharedValue(0);
 
   const handlePressIn = () => {
-    if (reduceMotion || disabled) return;
-    Animated.parallel([
-      Animated.spring(scaleAnim, {
-        toValue: scaleTo,
-        friction: 6.5,
-        tension: 160,
-        useNativeDriver: true,
-      }),
-      Animated.timing(tapSheenAnim, {
-        toValue: 1,
-        duration: 110,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    if (disabled) return;
+    if (haptic === 'selection') triggerSelectionHaptic();
+    else if (haptic === 'light') triggerImpactHaptic('light');
+
+    if (reduceMotion) return;
+    scale.value = withSpring(scaleTo, { damping: 16, stiffness: 260 });
+    sheen.value = withTiming(1, { duration: 100 });
   };
 
   const handlePressOut = () => {
     if (reduceMotion || disabled) return;
-    Animated.parallel([
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        friction: 5.5,
-        tension: 130,
-        useNativeDriver: true,
-      }),
-      Animated.timing(tapSheenAnim, {
-        toValue: 0,
-        duration: 220,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    scale.value = withSpring(1, { damping: 14, stiffness: 210 });
+    sheen.value = withTiming(0, { duration: 200 });
   };
 
-  const sheenOverlayStyle = {
-    opacity: tapSheenAnim.interpolate({
-      inputRange: [0, 1],
-      outputRange: [0, 0.08],
-    }),
+  const cardAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  const sheenOverlayStyle = useAnimatedStyle(() => ({
+    opacity: sheen.value * 0.08,
     backgroundColor: '#19CFF0',
-  };
+  }));
 
   return (
-    <Animated.View style={[style, { transform: [{ scale: scaleAnim }] }]}>
+    <Animated.View style={[style, cardAnimStyle]}>
       <Pressable
         onPress={onPress}
         onPressIn={handlePressIn}

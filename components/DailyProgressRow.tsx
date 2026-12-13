@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Animated, Easing, AccessibilityInfo } from 'react-native';
 import { Feather, FontAwesome5 } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme } from '../theme';
 import { SkeletonBox } from './Skeleton';
@@ -19,6 +19,38 @@ interface DailyProgressRowProps {
 
 export default function DailyProgressRow({ data }: DailyProgressRowProps) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
+  const progressAnim = useRef(new Animated.Value(0)).current;
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) setReduceMotion(enabled);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const targetProgress = !data.isLoaded
+    ? 0
+    : (data.moodCompletedToday ? 0.5 : 0) +
+      (data.breathingSessionsToday > 0 ? 0.5 : 0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      progressAnim.setValue(targetProgress);
+      return;
+    }
+    Animated.timing(progressAnim, {
+      toValue: targetProgress,
+      duration: 480,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [targetProgress, reduceMotion, progressAnim]);
 
   const moodCountText = !data.isLoaded
     ? '—'
@@ -212,6 +244,27 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
           </Text>
         </View>
       </View>
+
+      {/* Subtle animated daily completion bar */}
+      <View
+        style={[
+          styles.progressTrack,
+          { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : COLORS.surfaceElevated },
+        ]}
+      >
+        <Animated.View
+          style={[
+            styles.progressFill,
+            {
+              backgroundColor: COLORS.primaryAccent,
+              width: progressAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: ['0%', '100%'],
+              }),
+            },
+          ]}
+        />
+      </View>
     </View>
   );
 }
@@ -223,6 +276,17 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     paddingHorizontal: 10,
     marginBottom: SPACING.md,
+  },
+  progressTrack: {
+    height: 4,
+    borderRadius: 2,
+    marginHorizontal: 12,
+    marginTop: 14,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 2,
   },
   headerRow: {
     flexDirection: 'row',

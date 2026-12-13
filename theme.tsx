@@ -161,6 +161,31 @@ export const LIGHT_COLORS: ThemeColors = {
 export const COLORS = DARK_COLORS;
 export const RADIUS = { sm: 8, md: 16, lg: 24, xl: 32, pill: 999 };
 export const SPACING = { sm: 8, md: 16, lg: 24, xl: 32 };
+export const TYPOGRAPHY = {
+  eyebrow: {
+    fontSize: 11,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 1.2,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontFamily: 'Manrope_800ExtraBold',
+  },
+  cardTitle: {
+    fontSize: 16,
+    fontFamily: 'Manrope_700Bold',
+  },
+  body: {
+    fontSize: 14,
+    fontFamily: 'Manrope_500Medium',
+    lineHeight: 21,
+  },
+  caption: {
+    fontSize: 12,
+    fontFamily: 'Manrope_500Medium',
+    lineHeight: 18,
+  },
+} as const;
 export const SHADOWS = {
   subtle: {
     shadowColor: '#1E3A8A',
