@@ -28,12 +28,12 @@ export default function AnimatedSplashScreen({
 
   const containerOpacity = useRef(new Animated.Value(1)).current;
   const containerScale = useRef(new Animated.Value(1)).current;
-  const logoScale = useRef(new Animated.Value(0.88)).current;
-  const logoOpacity = useRef(new Animated.Value(0)).current;
-  const haloScale = useRef(new Animated.Value(0.9)).current;
-  const haloOpacity = useRef(new Animated.Value(0)).current;
+  // Start visible at 1 so there is never an empty dark screen on first frame
+  const logoScale = useRef(new Animated.Value(0.94)).current;
+  const haloScale = useRef(new Animated.Value(0.85)).current;
+  const haloOpacity = useRef(new Animated.Value(0.35)).current;
   const textOpacity = useRef(new Animated.Value(0)).current;
-  const textTranslateY = useRef(new Animated.Value(12)).current;
+  const textTranslateY = useRef(new Animated.Value(10)).current;
 
   const handleLayout = () => {
     if (hasHiddenNativeRef.current) return;
@@ -43,6 +43,7 @@ export default function AnimatedSplashScreen({
 
   useEffect(() => {
     let mounted = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     AccessibilityInfo.isReduceMotionEnabled()
       .then((reduced) => {
@@ -51,66 +52,39 @@ export default function AnimatedSplashScreen({
 
         if (reduced) {
           logoScale.setValue(1);
-          logoOpacity.setValue(1);
+          haloOpacity.setValue(0);
           textOpacity.setValue(1);
           textTranslateY.setValue(0);
-          const timer = setTimeout(() => {
+          timer = setTimeout(() => {
             if (mounted) setIntroDone(true);
-          }, 250);
-          return () => clearTimeout(timer);
+          }, 220);
+          return;
         }
 
         Animated.sequence([
           Animated.parallel([
-            Animated.timing(logoOpacity, {
-              toValue: 1,
-              duration: 320,
-              easing: Easing.out(Easing.cubic),
-              useNativeDriver: true,
-            }),
             Animated.spring(logoScale, {
               toValue: 1,
               friction: 6.5,
               tension: 75,
               useNativeDriver: true,
             }),
-            Animated.sequence([
-              Animated.timing(haloOpacity, {
-                toValue: 0.48,
-                duration: 240,
+            Animated.parallel([
+              Animated.timing(haloScale, {
+                toValue: 1.55,
+                duration: 680,
+                easing: Easing.out(Easing.cubic),
                 useNativeDriver: true,
               }),
-              Animated.parallel([
-                Animated.timing(haloScale, {
-                  toValue: 1.48,
-                  duration: 620,
-                  easing: Easing.out(Easing.cubic),
-                  useNativeDriver: true,
-                }),
-                Animated.timing(haloOpacity, {
-                  toValue: 0,
-                  duration: 620,
-                  easing: Easing.out(Easing.quad),
-                  useNativeDriver: true,
-                }),
-              ]),
+              Animated.timing(haloOpacity, {
+                toValue: 0,
+                duration: 680,
+                easing: Easing.out(Easing.quad),
+                useNativeDriver: true,
+              }),
             ]),
           ]),
-          Animated.parallel([
-            Animated.timing(textOpacity, {
-              toValue: 1,
-              duration: 300,
-              easing: Easing.out(Easing.cubic),
-              useNativeDriver: true,
-            }),
-            Animated.timing(textTranslateY, {
-              toValue: 0,
-              duration: 320,
-              easing: Easing.out(Easing.cubic),
-              useNativeDriver: true,
-            }),
-          ]),
-          Animated.delay(240),
+          Animated.delay(180),
         ]).start(() => {
           if (mounted) setIntroDone(true);
         });
@@ -121,15 +95,28 @@ export default function AnimatedSplashScreen({
 
     return () => {
       mounted = false;
+      if (timer) clearTimeout(timer);
     };
-  }, [
-    logoOpacity,
-    logoScale,
-    haloOpacity,
-    haloScale,
-    textOpacity,
-    textTranslateY,
-  ]);
+  }, [logoScale, haloOpacity, haloScale, textOpacity, textTranslateY]);
+
+  // Reveal brand text only after fonts & app are ready so Manrope renders cleanly
+  useEffect(() => {
+    if (!isReady || reduceMotion) return;
+    Animated.parallel([
+      Animated.timing(textOpacity, {
+        toValue: 1,
+        duration: 280,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(textTranslateY, {
+        toValue: 0,
+        duration: 280,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [isReady, reduceMotion, textOpacity, textTranslateY]);
 
   useEffect(() => {
     if (!isReady || !introDone || hasExitedRef.current) return;
@@ -145,20 +132,24 @@ export default function AnimatedSplashScreen({
       return;
     }
 
-    Animated.parallel([
-      Animated.timing(containerOpacity, {
-        toValue: 0,
-        duration: 320,
-        easing: Easing.inOut(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(containerScale, {
-        toValue: 1.04,
-        duration: 320,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start(() => onFinish());
+    const exitTimer = setTimeout(() => {
+      Animated.parallel([
+        Animated.timing(containerOpacity, {
+          toValue: 0,
+          duration: 300,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(containerScale, {
+          toValue: 1.04,
+          duration: 300,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start(() => onFinish());
+    }, 220);
+
+    return () => clearTimeout(exitTimer);
   }, [isReady, introDone, reduceMotion, containerOpacity, containerScale, onFinish]);
 
   return (
@@ -175,11 +166,9 @@ export default function AnimatedSplashScreen({
       accessible
       accessibilityLabel="Loading Equinox"
     >
-      <LinearGradient
-        colors={['#071039', '#0A1C38']}
-        style={styles.gradient}
-      >
-        <View style={styles.center}>
+      <LinearGradient colors={['#071039', '#0A1C38']} style={styles.gradient}>
+        <View style={styles.logoStage}>
+          {/* Concentric breathing halo centered strictly behind the logo */}
           <Animated.View
             style={[
               styles.halo,
@@ -189,11 +178,11 @@ export default function AnimatedSplashScreen({
               },
             ]}
           />
+
           <Animated.View
             style={[
               styles.logoWrap,
               {
-                opacity: logoOpacity,
                 transform: [{ scale: logoScale }],
               },
             ]}
@@ -206,6 +195,7 @@ export default function AnimatedSplashScreen({
             />
           </Animated.View>
 
+          {/* Positioned below the centered logoStage so the logo stays dead-center */}
           <Animated.View
             style={[
               styles.textWrap,
@@ -238,39 +228,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  center: {
+  logoStage: {
+    width: 140,
+    height: 140,
     alignItems: 'center',
     justifyContent: 'center',
   },
   halo: {
     position: 'absolute',
-    width: 156,
-    height: 156,
-    borderRadius: 78,
-    borderWidth: 2,
-    borderColor: '#19CFF0',
-    backgroundColor: 'rgba(25, 207, 240, 0.14)',
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    borderWidth: 1.5,
+    borderColor: 'rgba(25, 207, 240, 0.55)',
+    backgroundColor: 'rgba(25, 207, 240, 0.12)',
   },
   logoWrap: {
-    width: 128,
-    height: 128,
+    width: 124,
+    height: 124,
     borderRadius: 28,
+    overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#19CFF0',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.28,
-    shadowRadius: 22,
-    elevation: 10,
   },
   logo: {
     width: 124,
     height: 124,
-    borderRadius: 26,
   },
   textWrap: {
+    position: 'absolute',
+    top: 156,
+    width: 260,
     alignItems: 'center',
-    marginTop: 22,
   },
   brandTitle: {
     color: '#FFFFFF',
