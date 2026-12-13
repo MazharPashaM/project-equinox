@@ -17,14 +17,24 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Notifications from 'expo-notifications';
 import { Feather } from '@expo/vector-icons';
 import { useTheme, RADIUS, SPACING, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
 import { trackTrialAction } from '../utils/trialTelemetry';
+import { SENSITIVE_STORAGE_KEYS, getSensitiveItem } from '../utils/secureStorage';
+import { loadActiveCheckins, saveActiveCheckins } from '../utils/demoData';
+import {
+  evaluateDateAwareMoodAlert,
+  getMoodAlertHistory,
+  recordMoodAlertTriggered,
+} from '../utils/moodAlerts';
+import {
+  getNotificationPreferences,
+  sendWellbeingSupportNotificationIfAllowed,
+} from '../utils/notificationService';
+import { generateStableRecordId } from '../utils/photoStorage';
 
 const MOODS = [
   { label: 'BAD', value: 1, color: '#1D59BB' },
@@ -346,9 +356,8 @@ export default function CheckInScreen({ navigation, route }: any) {
   useEffect(() => {
     const loadData = async () => {
       try {
-        const savedName = await AsyncStorage.getItem('equinox_nickname');
+        const savedName = await getSensitiveItem(SENSITIVE_STORAGE_KEYS.NICKNAME);
         if (savedName) setNickname(savedName);
-        await Notifications.requestPermissionsAsync();
       } catch (error) {
         console.warn('Could not load initialization data:', error);
       }
@@ -560,31 +569,19 @@ export default function CheckInScreen({ navigation, route }: any) {
   };
 
   const checkLowMoodAlerts = async (allCheckins: any[]) => {
-    const moodEntries = allCheckins.filter(
-      (item) => item && item.type !== 'photo' && typeof item.mood === 'number'
-    );
-    if (moodEntries.length < 3) return;
+    try {
+      const prefs = await getNotificationPreferences();
+      if (!prefs.wellbeingPromptsEnabled) return;
 
-    const lastThree = moodEntries.slice(-3);
-    const allLow = lastThree.every((item) => item.mood < 3);
+      const history = await getMoodAlertHistory();
+      const evaluation = evaluateDateAwareMoodAlert(allCheckins, history);
+      if (!evaluation.shouldAlert) return;
 
-    if (allLow) {
-      try {
-        const notifsSetting = await AsyncStorage.getItem('equinox_notifs_enabled');
-        if (notifsSetting !== 'false') {
-          await Notifications.scheduleNotificationAsync({
-            content: {
-              title: 'We are here for you',
-              body: 'Your last few check-ins were low. Consider taking a breath or talking to your campus counselor.',
-              sound: true,
-            },
-            trigger: null,
-          });
-        }
-      } catch (notifError) {
-        console.warn('Could not schedule local alert notification:', notifError);
-      }
+      await recordMoodAlertTriggered();
+      await sendWellbeingSupportNotificationIfAllowed();
       setShowCounselorModal(true);
+    } catch (alertError) {
+      console.warn('Could not evaluate wellbeing prompt:', alertError);
     }
   };
 
@@ -597,7 +594,7 @@ export default function CheckInScreen({ navigation, route }: any) {
 
     try {
       const newRecord = {
-        id: 'chk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        id: generateStableRecordId('chk'),
         type: 'mood',
         nickname,
         mood: activeMood,
@@ -607,12 +604,10 @@ export default function CheckInScreen({ navigation, route }: any) {
         note: note.trim(),
         date: new Date().toISOString(),
       };
-      const existingData = await AsyncStorage.getItem('equinox_checkins');
-      const parsed = existingData ? JSON.parse(existingData) : [];
-      const checkinsArray = Array.isArray(parsed) ? parsed : [];
+      const checkinsArray = await loadActiveCheckins();
       checkinsArray.push(newRecord);
 
-      await AsyncStorage.setItem('equinox_checkins', JSON.stringify(checkinsArray));
+      await saveActiveCheckins(checkinsArray);
 
       trackTrialAction('checkin_completed', {
         mood: activeMood,
@@ -1006,7 +1001,7 @@ export default function CheckInScreen({ navigation, route }: any) {
                       style={[styles.stepTitle, { color: COLORS.textPrimary }]}
                       maxFontSizeMultiplier={1.25}
                     >
-                      What's shaping your day?
+                      What’s shaping your day?
                     </Text>
                     <Text
                       style={[styles.stepSubtitle, { color: COLORS.primaryAccent }]}
@@ -1047,7 +1042,7 @@ export default function CheckInScreen({ navigation, route }: any) {
                       style={[styles.stepTitle, { color: COLORS.textPrimary }]}
                       maxFontSizeMultiplier={1.25}
                     >
-                      Anything you'd like to share?
+                      Anything you’d like to share?
                     </Text>
                     <Text
                       style={[styles.stepSubtitle, { color: COLORS.primaryAccent }]}
@@ -1274,13 +1269,13 @@ export default function CheckInScreen({ navigation, route }: any) {
             style={[styles.modalTitle, { color: COLORS.textPrimary }]}
             maxFontSizeMultiplier={1.25}
           >
-            We're here for you
+            We’re here for you
           </Text>
           <Text
             style={[styles.modalText, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.25}
           >
-            Your last 3 check-ins have been low. Engineering coursework can feel heavy, and you don't have to carry it alone. Consider taking a breathing break or speaking with a campus counselor.
+            You’ve logged a few heavier days over the past week. You don’t have to carry everything alone—taking a quiet breathing break or reaching out to someone you trust or a support helpline can help. (This is a gentle check-in prompt, not a medical assessment.)
           </Text>
           <TouchableOpacity
             style={styles.fullWidthBtn}

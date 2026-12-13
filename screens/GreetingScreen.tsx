@@ -12,9 +12,9 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
+import { SENSITIVE_STORAGE_KEYS, getSensitiveItem } from '../utils/secureStorage';
 
 export default function GreetingScreen({ navigation }: any) {
   const { COLORS, isDark } = useTheme();
@@ -46,7 +46,7 @@ export default function GreetingScreen({ navigation }: any) {
 
     const loadName = async () => {
       try {
-        const savedName = await AsyncStorage.getItem('equinox_nickname');
+        const savedName = await getSensitiveItem(SENSITIVE_STORAGE_KEYS.NICKNAME);
         if (savedName && mounted) setNickname(savedName);
       } catch (error) {
         console.warn('Could not load nickname:', error);
@@ -185,7 +185,7 @@ export default function GreetingScreen({ navigation }: any) {
               style={[styles.messageText, { color: COLORS.textSecondary }]}
               maxFontSizeMultiplier={1.3}
             >
-              Let's take a quiet moment to pause and reflect on how you're feeling today.
+              Let’s take a quiet moment to pause and reflect on how you’re feeling today.
             </Text>
           </Animated.View>
         </View>

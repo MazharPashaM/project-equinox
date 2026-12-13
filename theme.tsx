@@ -16,6 +16,7 @@ import {
   Image,
   LayoutChangeEvent,
   ViewStyle,
+  AccessibilityInfo,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, {
@@ -232,6 +233,7 @@ export const AmbientBackground: React.FC = () => {
 
 type ThemeContextType = {
   isDark: boolean;
+  isThemeLoaded: boolean;
   COLORS: ThemeColors;
   CARD_SHADOW: ViewStyle;
   toggleTheme: (x?: number, y?: number) => void;
@@ -239,13 +241,15 @@ type ThemeContextType = {
 
 const ThemeContext = createContext<ThemeContextType>({
   isDark: true,
+  isThemeLoaded: false,
   COLORS: DARK_COLORS,
   CARD_SHADOW: DARK_CARD_SHADOW,
   toggleTheme: () => {},
 });
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
-  const [isDark, setIsDark] = useState(true);
+  const [isDark, setIsDark] = useState(() => Appearance.getColorScheme() !== 'light');
+  const [isThemeLoaded, setIsThemeLoaded] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
   const [snapshotUri, setSnapshotUri] = useState<string | null>(null);
   const [animType, setAnimType] = useState<'expand' | 'collapse'>('expand');
@@ -269,9 +273,11 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
       try {
         const stored = await AsyncStorage.getItem('equinox_theme');
         if (stored) setIsDark(stored === 'dark');
-        else setIsDark(Appearance.getColorScheme() === 'dark');
+        else setIsDark(Appearance.getColorScheme() !== 'light');
       } catch (e) {
         console.warn('Could not load saved theme:', e);
+      } finally {
+        setIsThemeLoaded(true);
       }
     };
     loadTheme();
@@ -312,6 +318,12 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
       const originX = typeof x === 'number' ? x : w - 42;
       const originY = typeof y === 'number' ? y : 82;
       const nextIsDark = !isDark;
+      const reduceMotion = await AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
+      if (reduceMotion) {
+        setIsDark(nextIsDark);
+        AsyncStorage.setItem('equinox_theme', nextIsDark ? 'dark' : 'light').catch(() => {});
+        return;
+      }
 
       let uri: string | null = null;
       try {
@@ -427,8 +439,8 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const cardShadow = isDark ? DARK_CARD_SHADOW : LIGHT_CARD_SHADOW;
 
   const contextValue = useMemo(
-    () => ({ isDark, COLORS: activeColors, CARD_SHADOW: cardShadow, toggleTheme }),
-    [isDark, activeColors, cardShadow, toggleTheme]
+    () => ({ isDark, isThemeLoaded, COLORS: activeColors, CARD_SHADOW: cardShadow, toggleTheme }),
+    [isDark, isThemeLoaded, activeColors, cardShadow, toggleTheme]
   );
 
   return (

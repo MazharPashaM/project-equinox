@@ -23,7 +23,11 @@ import Reanimated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { loadActiveCheckins, saveActiveCheckins } from '../utils/demoData';
+import {
+  generateStableRecordId,
+  persistPhotoToAppStorage,
+} from '../utils/photoStorage';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, SHADOWS, useTheme } from '../theme';
 
@@ -231,6 +235,8 @@ export default function CustomTabBar({ state, navigation }: any) {
 
   const handleAddPhoto = async () => {
     closeMenu();
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.8,
@@ -241,17 +247,19 @@ export default function CustomTabBar({ state, navigation }: any) {
   };
 
   const savePhotoLog = async () => {
+    if (!photoUri) return;
     try {
+      const persistentUri = await persistPhotoToAppStorage(photoUri);
       const newRecord = {
+        id: generateStableRecordId('photo'),
         type: 'photo',
         date: new Date().toISOString(),
-        imageUri: photoUri,
+        imageUri: persistentUri,
         note: photoDesc.trim(),
       };
-      const existingData = await AsyncStorage.getItem('equinox_checkins');
-      const checkinsArray = existingData ? JSON.parse(existingData) : [];
+      const checkinsArray = await loadActiveCheckins();
       checkinsArray.push(newRecord);
-      await AsyncStorage.setItem('equinox_checkins', JSON.stringify(checkinsArray));
+      await saveActiveCheckins(checkinsArray);
       setPhotoUri(null);
       setPhotoDesc('');
       navigation.navigate('Trend');

@@ -1,7 +1,6 @@
 import { trackTrialAction } from './utils/trialTelemetry';
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, ActivityIndicator, StatusBar } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { View, ActivityIndicator, StatusBar, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -15,6 +14,20 @@ import {
   Manrope_800ExtraBold,
 } from '@expo-google-fonts/manrope';
 import { ThemeProvider, useTheme } from './theme';
+import {
+  SENSITIVE_STORAGE_KEYS,
+  getSensitiveItem,
+  getSensitiveJson,
+  migrateSensitiveStorageIfNeeded,
+} from './utils/secureStorage';
+import {
+  hasCompletedOnboarding,
+  setOnboardingCompleted,
+} from './utils/privacyConsent';
+import {
+  configureNotificationHandler,
+  syncNotificationSchedule,
+} from './utils/notificationService';
 
 import HomeScreen from './screens/HomeScreen';
 import OnboardingScreen from './screens/OnboardingScreen';
@@ -46,7 +59,7 @@ function MainTabs() {
 }
 
 function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
-  const { isDark, COLORS } = useTheme();
+  const { isDark, isThemeLoaded, COLORS } = useTheme();
 
   const navigationTheme = useMemo(() => {
     const baseTheme = isDark ? DarkTheme : DefaultTheme;
@@ -62,6 +75,21 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
       },
     };
   }, [isDark, COLORS]);
+
+  if (!isThemeLoaded) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: COLORS.backgroundPrimary,
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+      >
+        <ActivityIndicator size="small" color={COLORS.primaryAccent} />
+      </View>
+    );
+  }
 
   return (
     <>
@@ -99,31 +127,52 @@ export default function App() {
   });
 
   useEffect(() => {
+    configureNotificationHandler();
+
     async function checkInitialRoute() {
-      trackTrialAction('app_opened');
       try {
-        const [nicknamePair, checkinsPair] = await AsyncStorage.multiGet([
-          'equinox_nickname',
-          'equinox_checkins',
-        ]);
+        await migrateSensitiveStorageIfNeeded();
+        await syncNotificationSchedule();
+        trackTrialAction('app_opened');
 
-        const hasNickname = Boolean(nicknamePair[1] && nicknamePair[1].trim().length > 0);
-        let hasCheckins = false;
-
-        if (checkinsPair[1]) {
-          const parsed = JSON.parse(checkinsPair[1]);
-          hasCheckins = Array.isArray(parsed) && parsed.length > 0;
+        const completedFlag = await hasCompletedOnboarding();
+        if (completedFlag) {
+          setIsFirstLaunch(false);
+          return;
         }
 
-        // Treat user as returning if they completed onboarding OR already have saved logs
-        setIsFirstLaunch(!(hasNickname || hasCheckins));
+        const [savedNickname, savedCheckins] = await Promise.all([
+          getSensitiveItem(SENSITIVE_STORAGE_KEYS.NICKNAME),
+          getSensitiveJson<unknown[]>(SENSITIVE_STORAGE_KEYS.CHECKINS, []),
+        ]);
+
+        const hasNickname = Boolean(savedNickname && savedNickname.trim().length > 0);
+        const hasCheckins = Array.isArray(savedCheckins) && savedCheckins.length > 0;
+
+        // Preserve returning legacy users by marking onboarding completed
+        if (hasNickname || hasCheckins) {
+          await setOnboardingCompleted(true);
+          setIsFirstLaunch(false);
+        } else {
+          setIsFirstLaunch(true);
+        }
       } catch (error) {
         console.warn('Error checking initial route:', error);
-        setIsFirstLaunch(false);
+        setIsFirstLaunch(true);
       }
     }
 
     checkInitialRoute();
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        syncNotificationSchedule().catch(() => {});
+      }
+    });
+
+    return () => {
+      appStateSub.remove();
+    };
   }, []);
 
   if ((!fontsLoaded && !fontError) || isFirstLaunch === null) {

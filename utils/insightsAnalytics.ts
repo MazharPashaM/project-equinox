@@ -133,18 +133,30 @@ export const normalizeRecords = (rawList: unknown): EquinoxRecord[] => {
       const isValidDate = !isNaN(parsedDate.getTime()) && parsedDate.getTime() > 0;
       const timestamp = isValidDate ? parsedDate.getTime() : 0;
 
+      const numericMood = Number(item.mood);
+      const hasValidMood =
+        item.mood !== null &&
+        item.mood !== undefined &&
+        item.mood !== '' &&
+        !isNaN(numericMood) &&
+        numericMood >= 1 &&
+        numericMood <= 5;
+
+      const resolvedImageUri =
+        typeof item.imageUri === 'string' && item.imageUri.trim().length > 0
+          ? item.imageUri
+          : typeof item.photoUri === 'string' && item.photoUri.trim().length > 0
+            ? item.photoUri
+            : undefined;
+
       const type: 'mood' | 'photo' =
-        item.type === 'photo' || (!item.mood && (item.imageUri || item.photoUri))
+        item.type === 'photo' || (!hasValidMood && Boolean(resolvedImageUri))
           ? 'photo'
           : 'mood';
 
-      const numericMood = Number(item.mood);
+      // Missing or invalid mood must remain undefined; never invent mood 3.
       const clampedMood =
-        type === 'mood' && !isNaN(numericMood) && numericMood >= 1 && numericMood <= 5
-          ? Math.round(numericMood)
-          : type === 'mood'
-            ? 3
-            : undefined;
+        type === 'mood' && hasValidMood ? Math.round(numericMood) : undefined;
 
       const activities = Array.isArray(item.activities)
         ? item.activities.filter((a: unknown) => typeof a === 'string' && a.trim().length > 0)
@@ -173,12 +185,7 @@ export const normalizeRecords = (rawList: unknown): EquinoxRecord[] => {
           typeof item.reflectionPrompt === 'string' ? item.reflectionPrompt : undefined,
         reflectionResponse:
           typeof item.reflectionResponse === 'string' ? item.reflectionResponse : undefined,
-        imageUri:
-          typeof item.imageUri === 'string'
-            ? item.imageUri
-            : typeof item.photoUri === 'string'
-              ? item.photoUri
-              : undefined,
+        imageUri: resolvedImageUri,
         date: typeof item.date === 'string' ? item.date : new Date(0).toISOString(),
         timestamp,
         isValidDate,
@@ -300,7 +307,7 @@ export const computeMoodOverTime = (records: EquinoxRecord[]): MoodTimeSeriesPoi
 
       return {
         dateKey: r.id,
-        label: dayCounts[dayKey] > 1 ? datePart : datePart,
+        label: dayCounts[dayKey] > 1 ? `${datePart} · ${timePart}` : datePart,
         averageMood: r.mood as number,
         entryCount: 1,
       };
@@ -662,22 +669,55 @@ export const groupRecordsHierarchically = (
 
 export interface AiSummaryResult {
   bullets: string[];
-  source: 'gemini' | 'local';
+  source: 'remote_ai' | 'local';
 }
 
-const GEMINI_API_KEY =
+const AI_SUMMARY_ENDPOINT =
   typeof process !== 'undefined' && process.env
-    ? process.env.EXPO_PUBLIC_GEMINI_API_KEY || ''
+    ? (process.env.EXPO_PUBLIC_AI_SUMMARY_ENDPOINT || '').trim()
     : '';
 
+const DIAGNOSTIC_BLOCKLIST =
+  /\b(diagnos\w*|disorder\w*|depress\w*|clinical\w*|prescrib\w*|medication\w*|therap\w*|illness\w*|syndrome\w*|pathology|symptom\w*)\b/i;
+
+export const buildAnalyticsCacheKey = (
+  period: AnalyticsPeriod,
+  periodRecords: EquinoxRecord[]
+): string => {
+  const sig = periodRecords
+    .map(
+      (r) =>
+        `${r.id}:${r.timestamp}:${r.mood ?? 'none'}:${r.activities.length}:${r.feelings.length}:${r.title.length}:${r.note.length}`
+    )
+    .join('|');
+  return `${period}::${periodRecords.length}::${sig}`;
+};
+
+const sanitizeAiBullets = (rawBullets: unknown): string[] => {
+  if (!Array.isArray(rawBullets)) return [];
+  return rawBullets
+    .filter((line): line is string => typeof line === 'string')
+    .map((line) => line.replace(/^[-*•\d.)\s]+/, '').trim())
+    .filter(
+      (line) =>
+        line.length >= 8 &&
+        line.length <= 160 &&
+        !DIAGNOSTIC_BLOCKLIST.test(line)
+    )
+    .slice(0, 3);
+};
+
 /**
- * Generates a concise AI Summary (via Gemini if EXPO_PUBLIC_GEMINI_API_KEY is set,
- * otherwise a clean local pattern summary) without medical claims or fabricated data.
+ * Generates descriptive observations locally by default.
+ * Only calls an external AI proxy if BOTH explicit user AI consent is granted
+ * AND EXPO_PUBLIC_AI_SUMMARY_ENDPOINT is configured (never with a client-side API key).
+ * Never transmits raw journal notes, titles, or nicknames.
  */
 export const generateWorkingAiSummary = async (
   period: AnalyticsPeriod,
   periodRecords: EquinoxRecord[],
-  allRecords: EquinoxRecord[]
+  allRecords: EquinoxRecord[],
+  options?: { aiConsentGranted?: boolean; signal?: AbortSignal }
 ): Promise<AiSummaryResult> => {
   const localFallback = generateDescriptiveObservations(periodRecords, allRecords);
   const safeLocalBullets =
@@ -693,7 +733,11 @@ export const generateWorkingAiSummary = async (
           ]
         : ['Log a few check-ins to generate a helpful reflection summary.'];
 
-  if (!GEMINI_API_KEY || periodRecords.length === 0) {
+  if (
+    !options?.aiConsentGranted ||
+    !AI_SUMMARY_ENDPOINT ||
+    periodRecords.length === 0
+  ) {
     return { bullets: safeLocalBullets, source: 'local' };
   }
 
@@ -713,68 +757,46 @@ export const generateWorkingAiSummary = async (
   const topTags = Array.from(tagCounts.entries())
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
-    .map(([label, count]) => label + ' (' + count + ')')
-    .join(', ');
-
-  const recentNotes = sortRecordsNewestFirst(periodRecords)
-    .filter((r) => r.title || r.note)
-    .slice(0, 5)
-    .map((r) => {
-      const moodName = r.mood && MOOD_SCALE[r.mood] ? MOOD_SCALE[r.mood].shortLabel : 'Photo';
-      const snippet = (r.title || r.note).slice(0, 90).replace(/\s+/g, ' ');
-      return '[' + moodName + '] ' + snippet;
-    })
-    .join(' | ');
-
-  const prompt = [
-    'You are a supportive student wellbeing journal assistant for an app called Equinox.',
-    'Summarize the user check-in data in 2 or 3 short bullet points (max 16 words each).',
-    'Rules: Be warm and concise. Only state patterns present in the data. Do NOT diagnose, give medical advice, or claim causation.',
-    'Period: ' + period,
-    'Entries: ' + periodRecords.length,
-    'Mood counts (1=Very Low..5=Excellent): ' + JSON.stringify(moodCounts),
-    'Top tags: ' + (topTags || 'None'),
-    'Recent notes: ' + (recentNotes || 'None'),
-  ].join('\n');
+    .map(([label, count]) => ({ label, count }));
 
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
+    const onExternalAbort = () => controller.abort();
+    options?.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
-    const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' +
-        encodeURIComponent(GEMINI_API_KEY),
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-        }),
-      }
-    );
+    const response = await fetch(AI_SUMMARY_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        period,
+        entryCount: periodRecords.length,
+        moodCounts,
+        topTags,
+      }),
+    });
 
     clearTimeout(timeoutId);
+    options?.signal?.removeEventListener('abort', onExternalAbort);
 
-    if (!response.ok) {
+    if (response.status === 429 || !response.ok) {
       return { bullets: safeLocalBullets, source: 'local' };
     }
 
     const json = await response.json();
-    const rawText: string =
-      json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-
-    const parsedBullets = rawText
-      .split('\n')
-      .map((line: string) => line.replace(/^[-*•\d.)\s]+/, '').trim())
-      .filter((line: string) => line.length > 0)
-      .slice(0, 3);
+    const rawBullets = Array.isArray(json?.bullets)
+      ? json.bullets
+      : typeof json?.text === 'string'
+        ? json.text.split('\n')
+        : [];
+    const parsedBullets = sanitizeAiBullets(rawBullets);
 
     if (parsedBullets.length === 0) {
       return { bullets: safeLocalBullets, source: 'local' };
     }
 
-    return { bullets: parsedBullets, source: 'gemini' };
+    return { bullets: parsedBullets, source: 'remote_ai' };
   } catch {
     return { bullets: safeLocalBullets, source: 'local' };
   }

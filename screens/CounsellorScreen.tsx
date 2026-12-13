@@ -2,6 +2,7 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   TouchableOpacity,
   Animated,
@@ -9,6 +10,7 @@ import {
   Linking,
   useWindowDimensions,
   AccessibilityInfo,
+  ScrollView,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +19,15 @@ import { Feather } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
+import {
+  CampusSupportConfig,
+  DEFAULT_CAMPUS_SUPPORT,
+  NON_CLINICAL_DISCLAIMER,
+  VERIFIED_NATIONAL_HELPLINES,
+  getCampusSupportConfig,
+  isCampusSupportConfigured,
+  saveCampusSupportConfig,
+} from '../utils/supportConfig';
 
 export default function CounsellorScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
@@ -24,6 +35,9 @@ export default function CounsellorScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
 
   const [showBookingModal, setShowBookingModal] = useState(false);
+  const [showConfigModal, setShowConfigModal] = useState(false);
+  const [campusSupport, setCampusSupport] = useState<CampusSupportConfig>(DEFAULT_CAMPUS_SUPPORT);
+  const [draftSupport, setDraftSupport] = useState<CampusSupportConfig>(DEFAULT_CAMPUS_SUPPORT);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [notice, setNotice] = useState<{ visible: boolean; title: string; message: string }>({
     visible: false,
@@ -51,6 +65,13 @@ export default function CounsellorScreen({ navigation }: any) {
 
   useFocusEffect(
     useCallback(() => {
+      getCampusSupportConfig()
+        .then((cfg) => {
+          setCampusSupport(cfg);
+          setDraftSupport(cfg);
+        })
+        .catch(() => {});
+
       if (reduceMotion) {
         screenSlideAnim.setValue(0);
         [animHeader, animCard1, animCard2, animCard3].forEach((a) => a.setValue(1));
@@ -79,6 +100,7 @@ export default function CounsellorScreen({ navigation }: any) {
       return () => {
         screenSlideAnim.stopAnimation();
         setShowBookingModal(false);
+        setShowConfigModal(false);
         setNotice((prev) => ({ ...prev, visible: false }));
       };
     }, [reduceMotion, width, screenSlideAnim, animHeader, animCard1, animCard2, animCard3])
@@ -98,17 +120,42 @@ export default function CounsellorScreen({ navigation }: any) {
   };
 
   const handleRequestAppointmentEmail = () => {
+    if (!campusSupport.email.trim()) return;
     setShowBookingModal(false);
-    const subject = encodeURIComponent('Confidential Counseling Session Request');
+    const subject = encodeURIComponent('Student Wellbeing Support Inquiry');
     const body = encodeURIComponent(
-      'Hello Student Wellness Center,\n\nI would like to schedule a confidential counseling session this week.\n\nPreferred day/time: \n'
+      `Hello ${campusSupport.centerName || 'Student Support Team'},\n\nI would like to inquire about available student support or counseling sessions.\n\nPreferred day/time: \n`
     );
     openExternalUrl(
-      'mailto:counseling@campus.edu?subject=' + subject + '&body=' + body,
-      'Campus Wellness Center',
-      'No email app was found on this device. You can visit the Student Wellness Center directly during campus hours (Mon–Fri, 9:30 AM – 4:30 PM).'
+      'mailto:' + encodeURIComponent(campusSupport.email.trim()) + '?subject=' + subject + '&body=' + body,
+      campusSupport.centerName || 'Campus Support',
+      `No email app was found on this device. You can reach out to ${campusSupport.email.trim()}${campusSupport.phone ? ' or call ' + campusSupport.phone : ''}.`
     );
   };
+
+  const handleSaveCampusConfig = async () => {
+    try {
+      const saved = await saveCampusSupportConfig(draftSupport);
+      setCampusSupport(saved);
+      setDraftSupport(saved);
+      setShowConfigModal(false);
+      setNotice({
+        visible: true,
+        title: 'Support Info Saved',
+        message: isCampusSupportConfigured(saved)
+          ? 'Your verified campus support details are saved locally on this device.'
+          : 'Campus support details cleared.',
+      });
+    } catch {
+      setNotice({
+        visible: true,
+        title: 'Save Failed',
+        message: 'Could not save campus support details. Please try again.',
+      });
+    }
+  };
+
+  const campusConfigured = isCampusSupportConfigured(campusSupport);
 
   const getSlideStyle = (animValue: Animated.Value, translateYOffset = 14) => ({
     opacity: animValue,
@@ -169,7 +216,7 @@ export default function CounsellorScreen({ navigation }: any) {
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}
           >
-            CAMPUS COUNSELOR
+            CAMPUS SUPPORT
           </Text>
           <View
             style={[
@@ -195,34 +242,78 @@ export default function CounsellorScreen({ navigation }: any) {
                   style={[styles.cardTitle, { color: COLORS.textPrimary }]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Student Wellness Center
+                  {campusConfigured ? campusSupport.centerName : 'Campus Support (Not Configured)'}
                 </Text>
                 <Text
                   style={[styles.cardSubtitle, { color: COLORS.textSecondary }]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Confidential 1-on-1 student sessions
+                  {campusConfigured
+                    ? campusSupport.hours || 'Verified institutional support details'
+                    : 'Add your institution’s verified wellness contact details.'}
                 </Text>
               </View>
             </View>
 
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setShowBookingModal(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Book Appointment with Student Wellness Center"
-            >
-              <LinearGradient
-                colors={ctaGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[styles.primaryBtn, styles.ctaShadow]}
+            {campusConfigured ? (
+              <View style={{ gap: 10 }}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setShowBookingModal(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Contact Campus Support"
+                >
+                  <LinearGradient
+                    colors={ctaGradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[styles.primaryBtn, styles.ctaShadow]}
+                  >
+                    <Text style={styles.primaryBtnText} maxFontSizeMultiplier={1.2}>
+                      Contact Campus Support
+                    </Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.secondaryBtn, { borderColor: COLORS.border }]}
+                  onPress={() => {
+                    setDraftSupport(campusSupport);
+                    setShowConfigModal(true);
+                  }}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit Campus Support Details"
+                >
+                  <Text
+                    style={[styles.secondaryBtnText, { color: COLORS.textPrimary }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    Edit Campus Details
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => {
+                  setDraftSupport(campusSupport);
+                  setShowConfigModal(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Configure Campus Support Details"
               >
-                <Text style={styles.primaryBtnText} maxFontSizeMultiplier={1.2}>
-                  Book Appointment
-                </Text>
-              </LinearGradient>
-            </TouchableOpacity>
+                <LinearGradient
+                  colors={ctaGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.primaryBtn, styles.ctaShadow]}
+                >
+                  <Text style={styles.primaryBtnText} maxFontSizeMultiplier={1.2}>
+                    Add Verified Campus Contact
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            )}
           </View>
         </Animated.View>
 
@@ -231,104 +322,63 @@ export default function CounsellorScreen({ navigation }: any) {
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}
           >
-            NATIONAL HELPLINES
+            VERIFIED NATIONAL HELPLINES (INDIA)
           </Text>
 
-          <TouchableOpacity
-            style={[
-              styles.helpCard,
-              CARD_SHADOW,
-              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-            ]}
-            onPress={() =>
-              openExternalUrl(
-                'tel:18005990019',
-                'Kiran Mental Health Helpline',
-                'Dial 1800-599-0019 (24/7 Toll-Free).'
-              )
-            }
-            activeOpacity={0.78}
-            accessibilityRole="button"
-            accessibilityLabel="Call Kiran Mental Health Helpline 1800 599 0019"
-          >
-            <View style={styles.helpTextCol}>
-              <Text
-                style={[styles.helpTitle, { color: COLORS.textPrimary }]}
-                maxFontSizeMultiplier={1.25}
-              >
-                Kiran Mental Health
-              </Text>
-              <Text
-                style={[styles.helpDesc, { color: COLORS.textSecondary }]}
-                maxFontSizeMultiplier={1.25}
-              >
-                1800-599-0019 · 24/7 Toll-Free
-              </Text>
-            </View>
-            <View
+          {VERIFIED_NATIONAL_HELPLINES.map((helpline) => (
+            <TouchableOpacity
+              key={helpline.id}
               style={[
-                styles.callBtn,
-                {
-                  backgroundColor: isDark
-                    ? 'rgba(255, 116, 125, 0.14)'
-                    : 'rgba(230, 57, 70, 0.10)',
-                  borderColor: isDark
-                    ? 'rgba(255, 116, 125, 0.30)'
-                    : 'rgba(230, 57, 70, 0.20)',
-                },
+                styles.helpCard,
+                CARD_SHADOW,
+                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
               ]}
+              onPress={() =>
+                openExternalUrl(
+                  'tel:' + helpline.number,
+                  helpline.name,
+                  `Dial ${helpline.displayNumber} from your phone app. ${helpline.description}.`
+                )
+              }
+              activeOpacity={0.78}
+              accessibilityRole="button"
+              accessibilityLabel={`Call ${helpline.name} ${helpline.displayNumber}`}
             >
-              <Feather name="phone-call" size={17} color={COLORS.statusDanger} />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.helpCard,
-              CARD_SHADOW,
-              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-            ]}
-            onPress={() =>
-              openExternalUrl(
-                'tel:112',
-                'National Emergency',
-                'Dial 112 for immediate emergency assistance.'
-              )
-            }
-            activeOpacity={0.78}
-            accessibilityRole="button"
-            accessibilityLabel="Call National Emergency 112"
-          >
-            <View style={styles.helpTextCol}>
-              <Text
-                style={[styles.helpTitle, { color: COLORS.textPrimary }]}
-                maxFontSizeMultiplier={1.25}
+              <View style={styles.helpTextCol}>
+                <Text
+                  style={[styles.helpTitle, { color: COLORS.textPrimary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  {helpline.name}
+                </Text>
+                <Text
+                  style={[styles.helpDesc, { color: COLORS.textSecondary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  {helpline.displayNumber} · {helpline.description}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.callBtn,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 116, 125, 0.14)'
+                      : 'rgba(230, 57, 70, 0.10)',
+                    borderColor: isDark
+                      ? 'rgba(255, 116, 125, 0.30)'
+                      : 'rgba(230, 57, 70, 0.20)',
+                  },
+                ]}
               >
-                National Emergency
-              </Text>
-              <Text
-                style={[styles.helpDesc, { color: COLORS.textSecondary }]}
-                maxFontSizeMultiplier={1.25}
-              >
-                112 · Police & Medical Emergency
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.callBtn,
-                {
-                  backgroundColor: isDark
-                    ? 'rgba(255, 116, 125, 0.14)'
-                    : 'rgba(230, 57, 70, 0.10)',
-                  borderColor: isDark
-                    ? 'rgba(255, 116, 125, 0.30)'
-                    : 'rgba(230, 57, 70, 0.20)',
-                },
-              ]}
-            >
-              <Feather name="alert-triangle" size={17} color={COLORS.statusDanger} />
-            </View>
-          </TouchableOpacity>
+                <Feather
+                  name={helpline.isEmergency ? 'alert-triangle' : 'phone-call'}
+                  size={17}
+                  color={COLORS.statusDanger}
+                />
+              </View>
+            </TouchableOpacity>
+          ))}
         </Animated.View>
 
         <Animated.View style={[styles.section, getSlideStyle(animCard3)]}>
@@ -351,7 +401,7 @@ export default function CounsellorScreen({ navigation }: any) {
               style={[styles.infoText, { color: COLORS.textSecondary }]}
               maxFontSizeMultiplier={1.25}
             >
-              Seeking help is a sign of strength. Conversations with campus counselors are confidential, and Equinox never shares your check-in logs.
+              {NON_CLINICAL_DISCLAIMER} Equinox never shares your check-in logs.
             </Text>
           </View>
         </Animated.View>
@@ -362,40 +412,72 @@ export default function CounsellorScreen({ navigation }: any) {
           style={[styles.modalTitle, { color: COLORS.textPrimary }]}
           maxFontSizeMultiplier={1.25}
         >
-          Campus Counseling
+          {campusSupport.centerName || 'Campus Support'}
         </Text>
         <Text
           style={[styles.modalDesc, { color: COLORS.textSecondary }]}
           maxFontSizeMultiplier={1.25}
         >
-          Walk-in & scheduled sessions are available Mon–Fri, 9:30 AM – 4:30 PM at the Student Wellness Center. You can draft a confidential email request below.
+          {campusSupport.hours ? `Hours: ${campusSupport.hours}\n` : ''}
+          {campusSupport.notes ? `${campusSupport.notes}\n` : ''}
+          Opening an email draft or phone call lets you reach out directly—it does not automatically book an appointment.
         </Text>
 
-        <TouchableOpacity
-          onPress={handleRequestAppointmentEmail}
-          activeOpacity={0.85}
-          style={{ marginBottom: 10 }}
-          accessibilityRole="button"
-          accessibilityLabel="Draft confidential appointment email"
-        >
-          <LinearGradient
-            colors={ctaGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.primaryBtn}
+        {campusSupport.phone.trim() ? (
+          <TouchableOpacity
+            onPress={() => {
+              setShowBookingModal(false);
+              openExternalUrl(
+                'tel:' + campusSupport.phone.replace(/[^\d+]/g, ''),
+                campusSupport.centerName || 'Campus Support',
+                `Dial ${campusSupport.phone} from your phone app.`
+              );
+            }}
+            activeOpacity={0.85}
+            style={{ marginBottom: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Call campus support"
           >
-            <Text style={styles.primaryBtnText} maxFontSizeMultiplier={1.2}>
-              Draft Email Request
-            </Text>
-          </LinearGradient>
-        </TouchableOpacity>
+            <LinearGradient
+              colors={ctaGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText} maxFontSizeMultiplier={1.2}>
+                Call {campusSupport.phone}
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        ) : null}
+
+        {campusSupport.email.trim() ? (
+          <TouchableOpacity
+            onPress={handleRequestAppointmentEmail}
+            activeOpacity={0.85}
+            style={{ marginBottom: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Draft inquiry email"
+          >
+            <LinearGradient
+              colors={ctaGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText} maxFontSizeMultiplier={1.2}>
+                Draft Email Inquiry
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        ) : null}
 
         <TouchableOpacity
           style={[styles.secondaryBtn, { borderColor: COLORS.border }]}
           onPress={() => setShowBookingModal(false)}
           activeOpacity={0.8}
           accessibilityRole="button"
-          accessibilityLabel="Close appointment modal"
+          accessibilityLabel="Close contact modal"
         >
           <Text
             style={[styles.secondaryBtnText, { color: COLORS.textPrimary }]}
@@ -404,6 +486,82 @@ export default function CounsellorScreen({ navigation }: any) {
             Close
           </Text>
         </TouchableOpacity>
+      </SpringModal>
+
+      <SpringModal visible={showConfigModal} onClose={() => setShowConfigModal(false)} maxWidth={380}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <Text
+            style={[styles.modalTitle, { color: COLORS.textPrimary }]}
+            maxFontSizeMultiplier={1.25}
+          >
+            Configure Campus Support
+          </Text>
+          <Text
+            style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 14 }]}
+            maxFontSizeMultiplier={1.2}
+          >
+            Enter verified contact details from your college or university wellness office. Stored locally on your device.
+          </Text>
+          <TextInput
+            style={[styles.configInput, { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.border, color: COLORS.textPrimary }]}
+            placeholder="Wellness Center Name"
+            placeholderTextColor={COLORS.textMuted}
+            value={draftSupport.centerName}
+            onChangeText={(t) => setDraftSupport((p) => ({ ...p, centerName: t }))}
+          />
+          <TextInput
+            style={[styles.configInput, { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.border, color: COLORS.textPrimary }]}
+            placeholder="Phone Number (optional)"
+            placeholderTextColor={COLORS.textMuted}
+            keyboardType="phone-pad"
+            value={draftSupport.phone}
+            onChangeText={(t) => setDraftSupport((p) => ({ ...p, phone: t }))}
+          />
+          <TextInput
+            style={[styles.configInput, { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.border, color: COLORS.textPrimary }]}
+            placeholder="Verified Email (optional)"
+            placeholderTextColor={COLORS.textMuted}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            value={draftSupport.email}
+            onChangeText={(t) => setDraftSupport((p) => ({ ...p, email: t }))}
+          />
+          <TextInput
+            style={[styles.configInput, { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.border, color: COLORS.textPrimary }]}
+            placeholder="Hours / Location (optional)"
+            placeholderTextColor={COLORS.textMuted}
+            value={draftSupport.hours}
+            onChangeText={(t) => setDraftSupport((p) => ({ ...p, hours: t }))}
+          />
+
+          <TouchableOpacity
+            onPress={handleSaveCampusConfig}
+            activeOpacity={0.85}
+            style={{ marginBottom: 10, marginTop: 6 }}
+            accessibilityRole="button"
+            accessibilityLabel="Save campus support details"
+          >
+            <LinearGradient
+              colors={ctaGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText} maxFontSizeMultiplier={1.2}>
+                Save Details
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.secondaryBtn, { borderColor: COLORS.border }]}
+            onPress={() => setShowConfigModal(false)}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.secondaryBtnText, { color: COLORS.textPrimary }]} maxFontSizeMultiplier={1.2}>
+              Cancel
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
       </SpringModal>
 
       <SpringModal
@@ -598,5 +756,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_500Medium',
     lineHeight: 21,
     marginBottom: 20,
+  },
+  configInput: {
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 14,
+    fontFamily: 'Manrope_500Medium',
+    marginBottom: 10,
   },
 });

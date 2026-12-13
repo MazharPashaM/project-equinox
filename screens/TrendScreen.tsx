@@ -15,7 +15,6 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LineChart } from 'react-native-chart-kit';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { RADIUS, useTheme, AmbientBackground } from '../theme';
@@ -29,6 +28,7 @@ import {
   EquinoxRecord,
   MOOD_SCALE,
   MoodFilterKey,
+  buildAnalyticsCacheKey,
   computeMoodDistribution,
   computeMoodOverTime,
   computeMoodOverview,
@@ -41,14 +41,22 @@ import {
   normalizeRecords,
   sortRecordsNewestFirst,
 } from '../utils/insightsAnalytics';
-
-const STORAGE_KEY = 'equinox_checkins';
+import { loadActiveCheckins, saveActiveCheckins } from '../utils/demoData';
+import { getPrivacyConsent } from '../utils/privacyConsent';
+import { deleteManagedPhotoFile } from '../utils/photoStorage';
 
 const ANALYTICS_PERIODS: { key: AnalyticsPeriod; label: string }[] = [
   { key: '7d', label: '7d' },
   { key: '30d', label: '30d' },
   { key: '90d', label: '90d' },
   { key: 'all', label: 'All' },
+];
+
+const DATE_FILTERS: { key: DateFilterKey; label: string }[] = [
+  { key: 'all', label: 'All Dates' },
+  { key: 'today', label: 'Today' },
+  { key: 'week', label: 'This Week' },
+  { key: 'month', label: 'This Month' },
 ];
 
 const MOOD_FILTERS: { key: MoodFilterKey; label: string }[] = [
@@ -164,9 +172,9 @@ const CompactRecordCard = ({
   };
 
   const isPhoto = record.type === 'photo';
-  const moodVal = record.mood && MOOD_SCALE[record.mood] ? record.mood : 3;
-  const moodMeta = MOOD_SCALE[moodVal];
-  const isLowMood = !isPhoto && moodVal <= 2;
+  const hasMood = !isPhoto && typeof record.mood === 'number' && Boolean(MOOD_SCALE[record.mood]);
+  const moodMeta = hasMood ? MOOD_SCALE[record.mood as number] : null;
+  const isLowMood = hasMood && (record.mood as number) <= 2;
 
   const formattedTime = record.isValidDate
     ? new Date(record.timestamp).toLocaleTimeString([], {
@@ -188,7 +196,7 @@ const CompactRecordCard = ({
         delayLongPress={300}
         accessibilityRole="button"
         accessibilityLabel={
-          (isPhoto ? 'Photo Memory' : moodMeta.label) +
+          (isPhoto ? 'Photo Memory' : moodMeta ? moodMeta.label : 'Reflection Entry') +
           (formattedTime ? ' at ' + formattedTime : '') +
           (isLowMood ? ', low mood flagged' : '')
         }
@@ -225,7 +233,7 @@ const CompactRecordCard = ({
             style={[
               styles.moodBadge,
               {
-                backgroundColor: isPhoto
+                backgroundColor: isPhoto || !moodMeta
                   ? COLORS.accentSoft
                   : isLowMood
                     ? isDark
@@ -237,7 +245,7 @@ const CompactRecordCard = ({
                 borderColor:
                   isSelected || isLowMood
                     ? COLORS.statusDanger
-                    : isPhoto
+                    : isPhoto || !moodMeta
                       ? COLORS.accentSoftBorder
                       : moodMeta.color,
               },
@@ -245,8 +253,10 @@ const CompactRecordCard = ({
           >
             {isPhoto ? (
               <Feather name="image" size={16} color={COLORS.primaryAccent} />
-            ) : (
+            ) : moodMeta ? (
               <Text style={styles.recordEmoji}>{moodMeta.emoji}</Text>
+            ) : (
+              <Feather name="edit-3" size={16} color={COLORS.primaryAccent} />
             )}
           </View>
 
@@ -256,7 +266,7 @@ const CompactRecordCard = ({
                 style={[styles.recordMoodTitle, { color: COLORS.textPrimary }]}
                 numberOfLines={1}
               >
-                {isPhoto ? 'Photo Memory' : moodMeta.label}
+                {isPhoto ? 'Photo Memory' : moodMeta ? moodMeta.label : 'Reflection Entry'}
               </Text>
               {formattedTime ? (
                 <Text style={[styles.recordTime, { color: COLORS.textSecondary }]}>
@@ -334,11 +344,11 @@ export default function TrendScreen() {
 
   const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>('30d');
   const [moodFilter, setMoodFilter] = useState<MoodFilterKey>('all');
-  const [dateFilter] = useState<DateFilterKey>('all');
+  const [dateFilter, setDateFilter] = useState<DateFilterKey>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   const [aiBullets, setAiBullets] = useState<string[]>([]);
-  const [aiSource, setAiSource] = useState<'gemini' | 'local'>('local');
+  const [aiSource, setAiSource] = useState<'remote_ai' | 'local'>('local');
   const [isAiLoading, setIsAiLoading] = useState(false);
   const lastAiKeyRef = useRef<string>('');
 
@@ -372,12 +382,8 @@ export default function TrendScreen() {
 
   const loadStorageRecords = useCallback(async () => {
     try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        setAllRecords([]);
-        return;
-      }
-      setAllRecords(sortRecordsNewestFirst(normalizeRecords(JSON.parse(raw))));
+      const rawList = await loadActiveCheckins();
+      setAllRecords(sortRecordsNewestFirst(normalizeRecords(rawList)));
     } catch (error) {
       console.error('Failed to load records:', error);
     } finally {
@@ -479,16 +485,18 @@ export default function TrendScreen() {
 
   const runAiSummary = useCallback(
     async (force = false) => {
-      const cacheKey = analyticsPeriod + ':' + periodRecords.length;
+      const cacheKey = buildAnalyticsCacheKey(analyticsPeriod, periodRecords);
       if (!force && lastAiKeyRef.current === cacheKey && aiBullets.length > 0) return;
 
       lastAiKeyRef.current = cacheKey;
       setIsAiLoading(true);
       try {
+        const consent = await getPrivacyConsent();
         const res = await generateWorkingAiSummary(
           analyticsPeriod,
           periodRecords,
-          allRecords
+          allRecords,
+          { aiConsentGranted: consent.aiSummaryConsent }
         );
         setAiBullets(res.bullets);
         setAiSource(res.source);
@@ -542,10 +550,9 @@ export default function TrendScreen() {
   }, [activeRecord, allRecords]);
 
   const persistUpdatedStorage = async (updater: (rawArray: any[]) => any[]) => {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    const nextArray = updater(Array.isArray(parsed) ? parsed : []);
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextArray));
+    const current = await loadActiveCheckins();
+    const nextArray = updater(Array.isArray(current) ? current : []);
+    await saveActiveCheckins(nextArray);
     lastAiKeyRef.current = '';
     setAllRecords(sortRecordsNewestFirst(normalizeRecords(nextArray)));
   };
@@ -599,6 +606,7 @@ export default function TrendScreen() {
     setPendingSingleDelete(null);
     if (activeRecordId === target.id) setActiveRecordId(null);
 
+    await deleteManagedPhotoFile(target.imageUri);
     await persistUpdatedStorage((rawArray) =>
       rawArray.filter((item, idx) => {
         const matchesId = item?.id && item.id === target.id;
@@ -611,9 +619,11 @@ export default function TrendScreen() {
 
   const handleConfirmBulkDelete = async () => {
     const idsToDelete = new Set(selectedForDelete);
+    const targetsToDelete = allRecords.filter((r) => idsToDelete.has(r.id));
     setShowBulkDeleteConfirm(false);
     setSelectedForDelete([]);
 
+    await Promise.all(targetsToDelete.map((t) => deleteManagedPhotoFile(t.imageUri)));
     await persistUpdatedStorage((rawArray) =>
       rawArray.filter((item, idx) => {
         const computedId =
@@ -761,11 +771,11 @@ export default function TrendScreen() {
               <View style={styles.aiTitleGroup}>
                 <Ionicons name="sparkles" size={16} color={COLORS.primaryAccent} />
                 <Text style={[styles.cardTitle, { color: COLORS.textPrimary }]}>
-                  AI Summary
+                  Pattern Observations
                 </Text>
                 <View style={[styles.sourceTag, { backgroundColor: COLORS.accentSoft }]}>
                   <Text style={[styles.sourceTagText, { color: COLORS.primaryAccent }]}>
-                    {aiSource === 'gemini' ? 'Gemini' : 'Summary'}
+                    {aiSource === 'remote_ai' ? 'AI Summary' : 'Local'}
                   </Text>
                 </View>
               </View>
@@ -793,6 +803,9 @@ export default function TrendScreen() {
                 • {bullet}
               </Text>
             ))}
+            <Text style={[styles.cardSub, { color: COLORS.textMuted, marginTop: 6, fontSize: 11 }]}>
+              Descriptive observations based on your entries—not a clinical or medical conclusion.
+            </Text>
           </Animated.View>
 
           {/* Period Pills + Mood Over Time + Distribution */}
@@ -996,6 +1009,43 @@ export default function TrendScreen() {
                       ]}
                     >
                       {mf.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterChipsRow}
+            >
+              {DATE_FILTERS.map((df) => {
+                const active = dateFilter === df.key;
+                return (
+                  <TouchableOpacity
+                    key={df.key}
+                    onPress={() => setDateFilter(df.key)}
+                    style={[
+                      styles.filterChip,
+                      {
+                        backgroundColor: active
+                          ? COLORS.accentSoft
+                          : COLORS.surfaceCard,
+                        borderColor: active ? COLORS.primaryAccent : COLORS.border,
+                      },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`Filter by date: ${df.label}`}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        { color: active ? COLORS.primaryAccent : COLORS.textSecondary },
+                      ]}
+                    >
+                      {df.label}
                     </Text>
                   </TouchableOpacity>
                 );

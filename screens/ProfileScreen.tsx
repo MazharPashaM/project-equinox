@@ -14,11 +14,11 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { RADIUS, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
+import FirstTimeGuideModal from '../components/FirstTimeGuideModal';
 import {
   saveTrialFeedback,
   trackTrialAction,
@@ -26,8 +26,64 @@ import {
   TrialFeedbackScreen,
   TrialFeedbackSeverity,
 } from '../utils/trialTelemetry';
+import {
+  SENSITIVE_STORAGE_KEYS,
+  eraseAllUserData,
+  getSensitiveItem,
+  setSensitiveItem,
+} from '../utils/secureStorage';
+import {
+  getPrivacyConsent,
+  setOnboardingCompleted,
+  setPrivacyConsent,
+} from '../utils/privacyConsent';
+import {
+  getNotificationPreferences,
+  setDailyRemindersEnabled,
+  setWellbeingPromptsEnabled,
+} from '../utils/notificationService';
+import {
+  exitDemoMode,
+  isDemoModeActive,
+  isDemoToolsAllowed,
+  loadActiveCheckins,
+  loadDemoPreset,
+  saveActiveCheckins,
+} from '../utils/demoData';
+import { deleteManagedPhotoFile } from '../utils/photoStorage';
+import {
+  NON_CLINICAL_DISCLAIMER,
+  VERIFIED_NATIONAL_HELPLINES,
+} from '../utils/supportConfig';
 
-const NOTIFS_STORAGE_KEY = 'equinox_notifs_enabled';
+interface DayEntryGroup {
+  dateKey: string;
+  label: string;
+  count: number;
+}
+
+const getLocalDateKeyFromValue = (rawDate: any): string | null => {
+  if (!rawDate) return null;
+  const parsed = new Date(rawDate);
+  if (isNaN(parsed.getTime())) return null;
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  const day = String(parsed.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const formatDisplayDateKey = (dateKey: string): string => {
+  const parts = dateKey.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return dateKey;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (isNaN(d.getTime())) return dateKey;
+  return d.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+};
 
 const TactilePress = ({
   children,
@@ -127,7 +183,15 @@ export default function ProfileScreen({ navigation }: any) {
 
   const [nickname, setNickname] = useState('Explorer');
   const [stats, setStats] = useState({ checkins: 0, reflections: 0, positive: 0 });
-  const [notifsEnabled, setNotifsEnabled] = useState(true);
+  const [dayGroups, setDayGroups] = useState<DayEntryGroup[]>([]);
+  const [selectedDayToDelete, setSelectedDayToDelete] = useState<DayEntryGroup | null>(null);
+  const [showDeleteDayModal, setShowDeleteDayModal] = useState(false);
+  const [notifsEnabled, setNotifsEnabled] = useState(false);
+  const [wellbeingPromptsEnabled, setWellbeingPromptsEnabledState] = useState(true);
+  const [telemetryConsent, setTelemetryConsent] = useState(false);
+  const [aiConsent, setAiConsent] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+  const [isErasing, setIsErasing] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
   const [isEditing, setIsEditing] = useState(false);
@@ -137,6 +201,7 @@ export default function ProfileScreen({ navigation }: any) {
   const [showEraseWarning, setShowEraseWarning] = useState(false);
   const [showAdvancedSampleModal, setShowAdvancedSampleModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [showAppGuide, setShowAppGuide] = useState(false);
   const [emergencyVisible, setEmergencyVisible] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackRating, setFeedbackRating] = useState<number>(0);
@@ -189,41 +254,62 @@ export default function ProfileScreen({ navigation }: any) {
     themeSwitchAnim.setValue(isDark ? 1 : 0);
   }, [isDark, themeSwitchAnim]);
 
+  const applyCheckinRecordsState = useCallback((records: any[]) => {
+    if (!Array.isArray(records) || records.length === 0) {
+      setStats({ checkins: 0, reflections: 0, positive: 0 });
+      setDayGroups([]);
+      return;
+    }
+
+    setStats({
+      checkins: records.length,
+      reflections: records.filter((r: any) => r && r.note && r.note.trim().length > 0).length,
+      positive: records.filter((r: any) => r && (r.mood >= 4 || r.type === 'photo')).length,
+    });
+
+    const countsByDay = new Map<string, number>();
+    records.forEach((record: any) => {
+      const key = getLocalDateKeyFromValue(record?.date) || 'Unknown Date';
+      countsByDay.set(key, (countsByDay.get(key) || 0) + 1);
+    });
+
+    const grouped: DayEntryGroup[] = Array.from(countsByDay.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([dateKey, count]) => ({
+        dateKey,
+        label: dateKey === 'Unknown Date' ? 'Undated Entries' : formatDisplayDateKey(dateKey),
+        count,
+      }));
+
+    setDayGroups(grouped);
+  }, []);
+
   const loadData = useCallback(async () => {
     try {
-      const [savedNamePair, existingDataPair, notifsPair] = await AsyncStorage.multiGet([
-        'equinox_nickname',
-        'equinox_checkins',
-        NOTIFS_STORAGE_KEY,
+      const [savedName, records, notifPrefs, consent, demo] = await Promise.all([
+        getSensitiveItem(SENSITIVE_STORAGE_KEYS.NICKNAME),
+        loadActiveCheckins(),
+        getNotificationPreferences(),
+        getPrivacyConsent(),
+        isDemoModeActive(),
       ]);
 
-      const savedName = savedNamePair[1];
       if (savedName) {
         setNickname(savedName);
         setTempName(savedName);
       }
 
-      if (notifsPair[1] !== null) {
-        setNotifsEnabled(notifsPair[1] === 'true');
-      }
+      setNotifsEnabled(notifPrefs.dailyRemindersEnabled);
+      setWellbeingPromptsEnabledState(notifPrefs.wellbeingPromptsEnabled);
+      setTelemetryConsent(consent.telemetryConsent);
+      setAiConsent(consent.aiSummaryConsent);
+      setDemoMode(demo);
 
-      const existingData = existingDataPair[1];
-      if (existingData) {
-        const records = JSON.parse(existingData);
-        if (Array.isArray(records)) {
-          setStats({
-            checkins: records.length,
-            reflections: records.filter((r: any) => r.note && r.note.trim().length > 0).length,
-            positive: records.filter((r: any) => r.mood >= 4 || r.type === 'photo').length,
-          });
-          return;
-        }
-      }
-      setStats({ checkins: 0, reflections: 0, positive: 0 });
+      applyCheckinRecordsState(Array.isArray(records) ? records : []);
     } catch (error) {
       console.error('Failed to load profile data:', error);
     }
-  }, []);
+  }, [applyCheckinRecordsState]);
 
   useFocusEffect(
     useCallback(() => {
@@ -274,6 +360,9 @@ export default function ProfileScreen({ navigation }: any) {
         setShowEraseWarning(false);
         setShowAdvancedSampleModal(false);
         setShowPrivacyModal(false);
+        setShowAppGuide(false);
+        setShowDeleteDayModal(false);
+        setSelectedDayToDelete(null);
         setShowFeedbackModal(false);
         setPopupNotice((prev) => ({ ...prev, visible: false }));
       };
@@ -295,13 +384,14 @@ export default function ProfileScreen({ navigation }: any) {
     const trimmed = tempName.trim();
     if (trimmed) {
       try {
-        await AsyncStorage.setItem('equinox_nickname', trimmed);
+        await setSensitiveItem(SENSITIVE_STORAGE_KEYS.NICKNAME, trimmed);
         setNickname(trimmed);
         setTempName(trimmed);
         setIsEditing(false);
         trackTrialAction('profile_name_updated');
       } catch (error) {
         console.error('Failed to save nickname:', error);
+        showNotice('Save Failed', 'Could not update your nickname. Please try again.');
       }
     }
   };
@@ -326,22 +416,99 @@ export default function ProfileScreen({ navigation }: any) {
 
   const handleNotifs = async () => {
     const next = !notifsEnabled;
-    setNotifsEnabled(next);
-    try {
-      await AsyncStorage.setItem(NOTIFS_STORAGE_KEY, String(next));
-    } catch (error) {
-      console.warn('Could not save notification preference:', error);
+    const result = await setDailyRemindersEnabled(next);
+    setNotifsEnabled(result.prefs.dailyRemindersEnabled);
+    trackTrialAction('notifications_toggled', { enabled: result.prefs.dailyRemindersEnabled });
+
+    if (!result.permissionGranted) {
+      showNotice(
+        'Permission Needed',
+        result.errorMessage || 'Notification permission was denied in system settings.'
+      );
+      return;
     }
-    trackTrialAction('notifications_toggled', { enabled: next });
+
+    if (result.errorMessage) {
+      showNotice('Notifications', result.errorMessage);
+      return;
+    }
+
     showNotice(
-      'Notifications',
-      next ? 'Wellbeing reminders are now enabled.' : 'Notifications have been muted.'
+      'Daily Reminders',
+      result.prefs.dailyRemindersEnabled
+        ? 'Evening check-in reminders are now enabled (8:00 PM daily).'
+        : 'Daily reminders have been turned off and canceled.'
     );
+  };
+
+  const handleToggleWellbeingPrompts = async () => {
+    const next = !wellbeingPromptsEnabled;
+    const updated = await setWellbeingPromptsEnabled(next);
+    setWellbeingPromptsEnabledState(updated.wellbeingPromptsEnabled);
+    showNotice(
+      'Wellbeing Prompts',
+      updated.wellbeingPromptsEnabled
+        ? 'Supportive multi-day check-in prompts are enabled.'
+        : 'Supportive multi-day check-in prompts are muted.'
+    );
+  };
+
+  const handleToggleTelemetryConsent = async () => {
+    const next = !telemetryConsent;
+    const updated = await setPrivacyConsent({ telemetryConsent: next });
+    setTelemetryConsent(updated.telemetryConsent);
+  };
+
+  const handleToggleAiConsent = async () => {
+    const next = !aiConsent;
+    const updated = await setPrivacyConsent({ aiSummaryConsent: next });
+    setAiConsent(updated.aiSummaryConsent);
+  };
+
+  const handleDeleteDayEntries = async (dayGroup: DayEntryGroup) => {
+    try {
+      const safeList = await loadActiveCheckins();
+
+      const toDelete = safeList.filter((record: any) => {
+        const recordDayKey = getLocalDateKeyFromValue(record?.date) || 'Unknown Date';
+        return recordDayKey === dayGroup.dateKey;
+      });
+      await Promise.all(toDelete.map((r: any) => deleteManagedPhotoFile(r?.imageUri)));
+
+      const remaining = safeList.filter((record: any) => {
+        const recordDayKey = getLocalDateKeyFromValue(record?.date) || 'Unknown Date';
+        return recordDayKey !== dayGroup.dateKey;
+      });
+
+      await saveActiveCheckins(remaining);
+      applyCheckinRecordsState(remaining);
+      setSelectedDayToDelete(null);
+      setShowDeleteDayModal(false);
+      await trackTrialAction('day_entries_deleted', {
+        deletedCount: dayGroup.count,
+      });
+
+      showNotice(
+        'Day Entries Deleted',
+        `Removed ${dayGroup.count} ${dayGroup.count === 1 ? 'entry' : 'entries'} for ${dayGroup.label}.`
+      );
+    } catch (error) {
+      console.error('Failed to delete day entries:', error);
+      showNotice('Error', 'Could not delete entries for that day. Please try again.');
+    }
   };
 
   const handleSendTrialFeedback = async () => {
     const trimmed = feedbackMessage.trim();
-    if ((!trimmed && feedbackRating === 0) || isSendingFeedback) return;
+    if ((trimmed.length < 3 && feedbackRating === 0) || isSendingFeedback) {
+      if (trimmed.length < 3 && feedbackRating === 0) {
+        showNotice(
+          'Add Details',
+          'Please select a star rating or write at least 3 characters before sending.'
+        );
+      }
+      return;
+    }
 
     setIsSendingFeedback(true);
     try {
@@ -368,10 +535,15 @@ export default function ProfileScreen({ navigation }: any) {
       setShowFeedbackModal(false);
 
       showNotice(
-        'Feedback Sent',
+        res.sentRemote ? 'Feedback Submitted' : 'Saved Locally Only',
         res.sentRemote
-          ? 'Thank you! Your detailed trial feedback was recorded.'
-          : 'Saved on your device. Check your connection if it did not sync.'
+          ? `Thank you! Your feedback was saved on this device and submitted remotely (${res.totalStored} stored locally).`
+          : `Your feedback was saved locally on this device (${res.totalStored} stored), but could not be sent remotely${res.remoteError ? ': ' + res.remoteError : '.'}`
+      );
+    } catch (err: any) {
+      showNotice(
+        'Feedback Not Sent',
+        err?.message || 'Could not save feedback right now. Please try again.'
       );
     } finally {
       setIsSendingFeedback(false);
@@ -394,65 +566,37 @@ export default function ProfileScreen({ navigation }: any) {
   };
 
   const handleEraseData = async () => {
+    if (isErasing) return;
+    setIsErasing(true);
     try {
-      await trackTrialAction('app_data_erased');
-      await AsyncStorage.clear();
+      const result = await eraseAllUserData();
+      if (!result.success) {
+        setShowEraseWarning(false);
+        showNotice(
+          'Deletion Incomplete',
+          `Some items could not be removed (${result.failedSteps.join(', ')}). Please try again.`
+        );
+        return;
+      }
       setShowEraseWarning(false);
       navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
     } catch (error) {
       console.error('Failed to erase app data:', error);
+      setShowEraseWarning(false);
+      showNotice('Deletion Failed', 'Could not erase all local data. Please try again.');
+    } finally {
+      setIsErasing(false);
     }
-  };
-
-  const appendSampleCheckins = async (newEntries: any[]) => {
-    const existingRaw = await AsyncStorage.getItem('equinox_checkins');
-    const existingList = existingRaw ? JSON.parse(existingRaw) : [];
-    const safeList = Array.isArray(existingList) ? existingList : [];
-    const mergedList = [...safeList, ...newEntries];
-    await AsyncStorage.setItem('equinox_checkins', JSON.stringify(mergedList));
   };
 
   const handleLoadEarlyWarningSample = async () => {
     try {
-      const sample = [
-        {
-          nickname,
-          mood: 2,
-          activities: ['school', 'exams'],
-          feelings: ['stressed', 'anxious'],
-          title: 'Heavy academic pressure',
-          note: 'Feeling overwhelmed by coursework.',
-          date: new Date(Date.now() - 172800000).toISOString(),
-          type: 'mood',
-        },
-        {
-          nickname,
-          mood: 1,
-          activities: ['school'],
-          feelings: ['down', 'exhausted'],
-          title: 'Burnout setting in',
-          note: 'Could barely focus in class today.',
-          date: new Date(Date.now() - 86400000).toISOString(),
-          type: 'mood',
-        },
-        {
-          nickname,
-          mood: 2,
-          activities: ['school', 'family'],
-          feelings: ['stressed'],
-          title: 'Consecutive low day',
-          note: 'Triggering early alert algorithm for testing.',
-          date: new Date().toISOString(),
-          type: 'mood',
-        },
-      ];
-      await appendSampleCheckins(sample);
+      await loadDemoPreset('early_warning', nickname);
       setShowAdvancedSampleModal(false);
-      loadData();
-      trackTrialAction('sample_data_loaded', { preset: 'early_warning' });
+      await loadData();
       showNotice(
-        'Sample Added',
-        'Early Warning sample entries were added to your existing history.'
+        'Demo Mode Active',
+        'Isolated sample entries loaded for testing. Your real user records are untouched.'
       );
     } catch (e) {
       console.error(e);
@@ -461,27 +605,22 @@ export default function ProfileScreen({ navigation }: any) {
 
   const handleLoadRichMediaSample = async () => {
     try {
-      const sample = Array.from({ length: 10 }).map((_, i) => ({
-        nickname,
-        mood: (i % 3) + 3,
-        activities: ['hobbies', 'exercise', 'music'],
-        feelings: ['happy', 'blessed'],
-        title: 'Balanced Day #' + (i + 1),
-        note: 'Spent time outdoors and practiced mindfulness.',
-        date: new Date(Date.now() - i * 86400000).toISOString(),
-        type: 'mood',
-      }));
-      await appendSampleCheckins(sample);
+      await loadDemoPreset('rich_entries', nickname);
       setShowAdvancedSampleModal(false);
-      loadData();
-      trackTrialAction('sample_data_loaded', { preset: 'rich_entries' });
+      await loadData();
       showNotice(
-        'Sample Added',
-        'Rich sample check-ins were added to your existing history.'
+        'Demo Mode Active',
+        'Isolated rich sample entries loaded for testing. Your real user records are untouched.'
       );
     } catch (e) {
       console.error(e);
     }
+  };
+
+  const handleExitDemoMode = async () => {
+    await exitDemoMode();
+    await loadData();
+    showNotice('Demo Mode Exited', 'Returned to your real local records.');
   };
 
   const getSlideStyle = (animValue: Animated.Value) => ({
@@ -810,13 +949,13 @@ export default function ProfileScreen({ navigation }: any) {
                   style={[styles.settingTitle, { color: COLORS.textPrimary }]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Notifications
+                  Daily Check-In Reminders
                 </Text>
                 <Text
                   style={[styles.settingDesc, { color: COLORS.textSecondary }]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Manage your wellbeing reminders.
+                  Optional evening reminder (8:00 PM).
                 </Text>
               </View>
               <Text
@@ -828,6 +967,110 @@ export default function ProfileScreen({ navigation }: any) {
               >
                 {notifsEnabled ? 'On' : 'Off'}
               </Text>
+            </TactilePress>
+
+            <TactilePress
+              reduceMotion={reduceMotion}
+              scaleTo={0.985}
+              style={[
+                styles.settingRowGrouped,
+                { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
+              ]}
+              onPress={handleToggleWellbeingPrompts}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: wellbeingPromptsEnabled }}
+              accessibilityLabel={'Supportive Wellbeing Prompts, currently ' + (wellbeingPromptsEnabled ? 'On' : 'Off')}
+            >
+              <View style={styles.settingTextCol}>
+                <Text
+                  style={[styles.settingTitle, { color: COLORS.textPrimary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Wellbeing Support Prompts
+                </Text>
+                <Text
+                  style={[styles.settingDesc, { color: COLORS.textSecondary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Gentle support resources after multiple low days.
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.chevronText,
+                  { color: wellbeingPromptsEnabled ? COLORS.primaryAccent : COLORS.textMuted },
+                ]}
+                maxFontSizeMultiplier={1.2}
+              >
+                {wellbeingPromptsEnabled ? 'On' : 'Off'}
+              </Text>
+            </TactilePress>
+
+            <TactilePress
+              reduceMotion={reduceMotion}
+              scaleTo={0.985}
+              style={[
+                styles.settingRowGrouped,
+                { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
+              ]}
+              onPress={() => setShowAppGuide(true)}
+              accessibilityLabel="First-Time App Guide"
+            >
+              <View style={styles.settingTextCol}>
+                <Text
+                  style={[styles.settingTitle, { color: COLORS.textPrimary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  First-Time App Guide
+                </Text>
+                <Text
+                  style={[styles.settingDesc, { color: COLORS.textSecondary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Review sample data tips, day deletion, and trial feedback.
+                </Text>
+              </View>
+              <Feather
+                name="chevron-right"
+                size={20}
+                color={isDark ? COLORS.textMuted : COLORS.primaryAccent}
+              />
+            </TactilePress>
+
+            <TactilePress
+              reduceMotion={reduceMotion}
+              scaleTo={0.985}
+              style={[
+                styles.settingRowGrouped,
+                { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
+              ]}
+              onPress={() => {
+                setSelectedDayToDelete(null);
+                setShowDeleteDayModal(true);
+              }}
+              accessibilityLabel="Delete a Day's Entries"
+            >
+              <View style={styles.settingTextCol}>
+                <Text
+                  style={[styles.settingTitle, { color: COLORS.textPrimary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Delete a Day’s Entries
+                </Text>
+                <Text
+                  style={[styles.settingDesc, { color: COLORS.textSecondary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  {dayGroups.length > 0
+                    ? `Remove check-ins for a specific date (${dayGroups.length} active ${dayGroups.length === 1 ? 'day' : 'days'}).`
+                    : 'No saved check-in days to remove yet.'}
+                </Text>
+              </View>
+              <Feather
+                name="trash-2"
+                size={19}
+                color={dayGroups.length > 0 ? COLORS.statusDanger : COLORS.textMuted}
+              />
             </TactilePress>
 
             <TactilePress
@@ -892,22 +1135,24 @@ export default function ProfileScreen({ navigation }: any) {
         </Animated.View>
 
         <Animated.View style={[styles.eraseBtnContainer, getSlideStyle(animErase)]}>
-          <TouchableOpacity
-            onPress={() => setShowAdvancedSampleModal(true)}
-            style={styles.bottomLinkTouch}
-            accessibilityRole="button"
-            accessibilityLabel="Load Advanced Sample Data"
-          >
-            <Text
-              style={[
-                styles.eraseText,
-                { color: COLORS.primaryAccent, textDecorationLine: 'none' },
-              ]}
-              maxFontSizeMultiplier={1.2}
+          {isDemoToolsAllowed() && (
+            <TouchableOpacity
+              onPress={() => (demoMode ? handleExitDemoMode() : setShowAdvancedSampleModal(true))}
+              style={styles.bottomLinkTouch}
+              accessibilityRole="button"
+              accessibilityLabel={demoMode ? 'Exit Demo Mode' : 'Load Demo Sample Data'}
             >
-              + Load Advanced Sample Data
-            </Text>
-          </TouchableOpacity>
+              <Text
+                style={[
+                  styles.eraseText,
+                  { color: demoMode ? COLORS.accentAmber : COLORS.primaryAccent, textDecorationLine: 'none' },
+                ]}
+                maxFontSizeMultiplier={1.2}
+              >
+                {demoMode ? 'Exit Demo Mode (Return to Real Data)' : '+ Load Demo Sample Data (Dev)'}
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             onPress={() => setShowEraseWarning(true)}
@@ -924,6 +1169,108 @@ export default function ProfileScreen({ navigation }: any) {
           </TouchableOpacity>
         </Animated.View>
       </Animated.ScrollView>
+
+      <SpringModal
+        visible={showDeleteDayModal}
+        onClose={() => {
+          setShowDeleteDayModal(false);
+          setSelectedDayToDelete(null);
+        }}
+      >
+        <Text style={[styles.modalTitle, { color: COLORS.textPrimary, marginBottom: 4 }]}>
+          Delete a Day’s Entries
+        </Text>
+        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 14 }]}>
+          {selectedDayToDelete
+            ? `Permanently remove ${selectedDayToDelete.count} ${
+                selectedDayToDelete.count === 1 ? 'entry' : 'entries'
+              } recorded on ${selectedDayToDelete.label}?`
+            : 'Choose a date to remove all check-ins and reflections logged on that day.'}
+        </Text>
+
+        {selectedDayToDelete ? (
+          <View style={styles.modalActions}>
+            <TouchableOpacity
+              style={[styles.modalBtnCancel, { borderColor: COLORS.border }]}
+              onPress={() => setSelectedDayToDelete(null)}
+            >
+              <Text style={[styles.modalBtnCancelText, { color: COLORS.textPrimary }]}>Back</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.modalBtnSave,
+                {
+                  backgroundColor: 'rgba(255, 116, 125, 0.15)',
+                  borderWidth: 1,
+                  borderColor: COLORS.statusDanger,
+                },
+              ]}
+              onPress={() => handleDeleteDayEntries(selectedDayToDelete)}
+            >
+              <Text style={[styles.modalBtnSaveText, { color: COLORS.statusDanger }]}>
+                Delete Day
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : dayGroups.length === 0 ? (
+          <View
+            style={[
+              styles.emptyDayBox,
+              {
+                backgroundColor: COLORS.surfaceElevated,
+                borderColor: COLORS.border,
+              },
+            ]}
+          >
+            <Text style={[styles.modalDesc, { color: COLORS.textSecondary, textAlign: 'center' }]}>
+              No check-in entries found yet. Load sample data or complete a check-in to test this.
+            </Text>
+          </View>
+        ) : (
+          <ScrollView
+            style={{ maxHeight: 260, marginBottom: 14 }}
+            showsVerticalScrollIndicator={false}
+          >
+            {dayGroups.map((group) => (
+              <TouchableOpacity
+                key={group.dateKey}
+                onPress={() => setSelectedDayToDelete(group)}
+                style={[
+                  styles.dayRowItem,
+                  {
+                    backgroundColor: COLORS.surfaceElevated,
+                    borderColor: COLORS.border,
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`Select ${group.label}, ${group.count} entries`}
+              >
+                <View>
+                  <Text style={[styles.dayRowTitle, { color: COLORS.textPrimary }]}>
+                    {group.label}
+                  </Text>
+                  <Text style={[styles.dayRowSub, { color: COLORS.textSecondary }]}>
+                    {group.count} {group.count === 1 ? 'entry' : 'entries'}
+                  </Text>
+                </View>
+                <Feather name="trash-2" size={18} color={COLORS.statusDanger} />
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
+
+        {!selectedDayToDelete && (
+          <TouchableOpacity
+            style={[styles.modalBtnFull, { borderColor: COLORS.border, borderWidth: 1 }]}
+            onPress={() => {
+              setShowDeleteDayModal(false);
+              setSelectedDayToDelete(null);
+            }}
+          >
+            <Text style={[styles.modalBtnCancelText, { color: COLORS.textPrimary }]}>Close</Text>
+          </TouchableOpacity>
+        )}
+      </SpringModal>
 
       <SpringModal visible={isEditing} onClose={() => setIsEditing(false)}>
         <Text style={[styles.modalTitle, { color: COLORS.textPrimary }]}>Edit Profile Name</Text>
@@ -1187,8 +1534,9 @@ export default function ProfileScreen({ navigation }: any) {
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.modalBtnSave, { backgroundColor: COLORS.accentElectricBlue }]}
-            onPress={() => {
+            onPress={async () => {
               setShowRestartWarning(false);
+              await setOnboardingCompleted(false);
               navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
             }}
           >
@@ -1245,46 +1593,89 @@ export default function ProfileScreen({ navigation }: any) {
         </TouchableOpacity>
       </SpringModal>
 
-      <SpringModal visible={showPrivacyModal} onClose={() => setShowPrivacyModal(false)}>
-        <Text style={[styles.modalTitle, { color: COLORS.textPrimary }]}>Your Data & Privacy</Text>
-        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 15 }]}>
-          Equinox operates on a strict{' '}
-          <Text style={{ fontFamily: 'Manrope_700Bold', color: COLORS.primaryAccent }}>
-            Local-First Privacy Architecture
+      <SpringModal visible={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} maxWidth={380}>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <Text style={[styles.modalTitle, { color: COLORS.textPrimary }]}>Privacy & Consent</Text>
+          <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 12 }]}>
+            Equinox encrypts your nickname, mood check-ins, notes, and feedback locally on your device. Private journal notes are never uploaded by default.
           </Text>
-          .
-        </Text>
-        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 10 }]}>
-          •{' '}
-          <Text style={{ fontFamily: 'Manrope_700Bold', color: COLORS.textPrimary }}>
-            What is stored:
-          </Text>{' '}
-          Your nickname, mood logs, selected activities, tags, journals, and daily breathing counters.
-        </Text>
-        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 20 }]}>
-          •{' '}
-          <Text style={{ fontFamily: 'Manrope_700Bold', color: COLORS.textPrimary }}>
-            Trial Build Notice:
-          </Text>{' '}
-          This public trial build logs anonymous feature usage events and any feedback you submit to help improve Equinox.
-        </Text>
-        <TouchableOpacity
-          style={[styles.modalBtnFull, { backgroundColor: COLORS.accentElectricBlue }]}
-          onPress={() => setShowPrivacyModal(false)}
-        >
-          <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>Got it</Text>
-        </TouchableOpacity>
+          <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 14, fontSize: 12 }]}>
+            External providers: Quotes tab uses ZenQuotes & Picsum when online; optional trial telemetry/feedback uses the configured trial webhook; optional AI summaries only run if a proxy endpoint is configured and you opt in.
+          </Text>
+
+          <TouchableOpacity
+            onPress={handleToggleTelemetryConsent}
+            style={[
+              styles.dayRowItem,
+              {
+                backgroundColor: COLORS.surfaceElevated,
+                borderColor: telemetryConsent ? COLORS.primaryAccent : COLORS.border,
+              },
+            ]}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: telemetryConsent }}
+            accessibilityLabel="Optional trial telemetry consent"
+          >
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text style={[styles.dayRowTitle, { color: COLORS.textPrimary }]}>
+                Optional Trial Telemetry
+              </Text>
+              <Text style={[styles.dayRowSub, { color: COLORS.textSecondary }]}>
+                Anonymous feature counts only (no notes or nicknames). Turning off deletes your trial ID.
+              </Text>
+            </View>
+            <Text style={[styles.chevronText, { color: telemetryConsent ? COLORS.primaryAccent : COLORS.textMuted }]}>
+              {telemetryConsent ? 'On' : 'Off'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleToggleAiConsent}
+            style={[
+              styles.dayRowItem,
+              {
+                backgroundColor: COLORS.surfaceElevated,
+                borderColor: aiConsent ? COLORS.primaryAccent : COLORS.border,
+                marginBottom: 16,
+              },
+            ]}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: aiConsent }}
+            accessibilityLabel="Optional external AI summaries consent"
+          >
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text style={[styles.dayRowTitle, { color: COLORS.textPrimary }]}>
+                Optional External AI Summaries
+              </Text>
+              <Text style={[styles.dayRowSub, { color: COLORS.textSecondary }]}>
+                Off by default (uses local pattern observations). Sends only aggregate mood/tag counts when enabled.
+              </Text>
+            </View>
+            <Text style={[styles.chevronText, { color: aiConsent ? COLORS.primaryAccent : COLORS.textMuted }]}>
+              {aiConsent ? 'On' : 'Off'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.modalBtnFull, { backgroundColor: COLORS.accentElectricBlue }]}
+            onPress={() => setShowPrivacyModal(false)}
+          >
+            <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>Done</Text>
+          </TouchableOpacity>
+        </ScrollView>
       </SpringModal>
 
       <SpringModal visible={showEraseWarning} onClose={() => setShowEraseWarning(false)}>
-        <Text style={[styles.modalTitle, { color: COLORS.statusDanger }]}>Erase All Data?</Text>
+        <Text style={[styles.modalTitle, { color: COLORS.statusDanger }]}>Delete My Data?</Text>
         <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 20 }]}>
-          Are you sure you want to permanently delete ALL app data? This includes your profile, onboarding setup, and all check-in history. This cannot be undone.
+          This permanently deletes your nickname, mood records, notes, saved photo files, local feedback, trial identifiers, encryption keys, and scheduled reminders from this device.{'\n\n'}
+          Note: Any feedback or telemetry events you previously chose to send to external trial servers cannot be automatically deleted from remote logs.
         </Text>
         <View style={styles.modalActions}>
           <TouchableOpacity
             style={[styles.modalBtnCancel, { borderColor: COLORS.border }]}
             onPress={() => setShowEraseWarning(false)}
+            disabled={isErasing}
           >
             <Text style={[styles.modalBtnCancelText, { color: COLORS.textPrimary }]}>Cancel</Text>
           </TouchableOpacity>
@@ -1295,11 +1686,15 @@ export default function ProfileScreen({ navigation }: any) {
                 backgroundColor: 'rgba(255, 116, 125, 0.15)',
                 borderWidth: 1,
                 borderColor: COLORS.statusDanger,
+                opacity: isErasing ? 0.6 : 1,
               },
             ]}
+            disabled={isErasing}
             onPress={handleEraseData}
           >
-            <Text style={[styles.modalBtnSaveText, { color: COLORS.statusDanger }]}>Erase Data</Text>
+            <Text style={[styles.modalBtnSaveText, { color: COLORS.statusDanger }]}>
+              {isErasing ? 'Deleting...' : 'Delete All'}
+            </Text>
           </TouchableOpacity>
         </View>
       </SpringModal>
@@ -1307,7 +1702,7 @@ export default function ProfileScreen({ navigation }: any) {
       <SpringModal visible={emergencyVisible} onClose={() => setEmergencyVisible(false)}>
         <View style={styles.modalHeaderRow}>
           <Text style={[styles.modalTitle, { color: COLORS.statusDanger, marginBottom: 0 }]}>
-            Emergency Contacts
+            Emergency & Support Helplines
           </Text>
           <TouchableOpacity
             onPress={() => setEmergencyVisible(false)}
@@ -1318,68 +1713,53 @@ export default function ProfileScreen({ navigation }: any) {
             <Feather name="x" size={22} color={COLORS.textMuted} />
           </TouchableOpacity>
         </View>
-        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 20 }]}>
-          Your trusted support, always within reach.
+        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 14 }]}>
+          {NON_CLINICAL_DISCLAIMER}
         </Text>
 
-        <TouchableOpacity
-          style={[
-            styles.helpCard,
-            { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.border },
-          ]}
-          onPress={() => dialNumber('18005990019', 'Kiran Mental Health')}
-          accessibilityRole="button"
-          accessibilityLabel="Call Kiran Mental Health Helpline 1800 599 0019"
-        >
-          <View style={styles.helpTextCol}>
-            <Text style={[styles.helpTitle, { color: COLORS.textPrimary }]}>
-              Kiran Mental Health
-            </Text>
-            <Text style={[styles.helpDesc, { color: COLORS.textSecondary }]}>
-              24/7 Toll-Free Support
-            </Text>
-          </View>
-          <View
+        {VERIFIED_NATIONAL_HELPLINES.map((helpline, idx) => (
+          <TouchableOpacity
+            key={helpline.id}
             style={[
-              styles.callBtn,
-              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+              styles.helpCard,
+              {
+                backgroundColor: COLORS.surfaceElevated,
+                borderColor: COLORS.border,
+                marginBottom: idx === VERIFIED_NATIONAL_HELPLINES.length - 1 ? 0 : 12,
+              },
             ]}
+            onPress={() => dialNumber(helpline.number, helpline.name)}
+            accessibilityRole="button"
+            accessibilityLabel={`Call ${helpline.name} ${helpline.displayNumber}`}
           >
-            <Feather name="phone-call" size={16} color={COLORS.statusDanger} />
-          </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.helpCard,
-            {
-              backgroundColor: COLORS.surfaceElevated,
-              borderColor: COLORS.border,
-              marginBottom: 0,
-            },
-          ]}
-          onPress={() => dialNumber('112', 'National Emergency')}
-          accessibilityRole="button"
-          accessibilityLabel="Call National Emergency 112"
-        >
-          <View style={styles.helpTextCol}>
-            <Text style={[styles.helpTitle, { color: COLORS.textPrimary }]}>
-              National Emergency
-            </Text>
-            <Text style={[styles.helpDesc, { color: COLORS.textSecondary }]}>
-              Police & Medical (112)
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.callBtn,
-              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-            ]}
-          >
-            <Feather name="alert-triangle" size={16} color={COLORS.statusDanger} />
-          </View>
-        </TouchableOpacity>
+            <View style={styles.helpTextCol}>
+              <Text style={[styles.helpTitle, { color: COLORS.textPrimary }]}>
+                {helpline.name} ({helpline.displayNumber})
+              </Text>
+              <Text style={[styles.helpDesc, { color: COLORS.textSecondary }]}>
+                {helpline.description}
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.callBtn,
+                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+              ]}
+            >
+              <Feather
+                name={helpline.isEmergency ? 'alert-triangle' : 'phone-call'}
+                size={16}
+                color={COLORS.statusDanger}
+              />
+            </View>
+          </TouchableOpacity>
+        ))}
       </SpringModal>
+
+      <FirstTimeGuideModal
+        visible={showAppGuide}
+        onClose={() => setShowAppGuide(false)}
+      />
 
       <SpringModal
         visible={popupNotice.visible}
@@ -1497,6 +1877,31 @@ const styles = StyleSheet.create({
   settingTitle: { fontSize: 16, fontFamily: 'Manrope_700Bold', marginBottom: 2 },
   settingDesc: { fontSize: 13, fontFamily: 'Manrope_500Medium', lineHeight: 20 },
   chevronText: { fontSize: 14, fontFamily: 'Manrope_700Bold' },
+  dayRowItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  dayRowTitle: {
+    fontSize: 14,
+    fontFamily: 'Manrope_700Bold',
+    marginBottom: 2,
+  },
+  dayRowSub: {
+    fontSize: 12,
+    fontFamily: 'Manrope_500Medium',
+  },
+  emptyDayBox: {
+    padding: 16,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
   eraseBtnContainer: { marginTop: 10, alignItems: 'center', gap: 10 },
   bottomLinkTouch: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   eraseText: {

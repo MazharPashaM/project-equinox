@@ -19,6 +19,9 @@ import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
 import PressableCard from '../components/PressableCard';
 import DailyProgressRow, { DailyProgressData } from '../components/DailyProgressRow';
+import FirstTimeGuideModal, { FIRST_TIME_GUIDE_KEY } from '../components/FirstTimeGuideModal';
+import { SENSITIVE_STORAGE_KEYS, getSensitiveJson } from '../utils/secureStorage';
+import { loadActiveCheckins } from '../utils/demoData';
 
 const QUOTES = [
   'Peace comes from within. Do not seek it without.',
@@ -176,6 +179,7 @@ export default function HomeScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
+  const [showFirstTimeGuide, setShowFirstTimeGuide] = useState(false);
   const [dailyQuote, setDailyQuote] = useState(QUOTES[0]);
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -218,6 +222,20 @@ export default function HomeScreen({ navigation }: any) {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(FIRST_TIME_GUIDE_KEY)
+      .then((seen) => {
+        if (active && !seen) {
+          setShowFirstTimeGuide(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     themeSwitchAnim.setValue(isDark ? 1 : 0);
   }, [isDark, themeSwitchAnim]);
 
@@ -255,13 +273,14 @@ export default function HomeScreen({ navigation }: any) {
       const [
         storedQuoteDate,
         storedQuoteText,
-        storedCheckinsRaw,
-        storedBreatheRaw,
       ] = await AsyncStorage.multiGet([
         'equinox_quote_date',
         'equinox_quote_text',
-        'equinox_checkins',
-        'equinox_breathe_history',
+      ]);
+
+      const [parsedCheckins, parsedHistory] = await Promise.all([
+        loadActiveCheckins(),
+        getSensitiveJson<Record<string, number>>(SENSITIVE_STORAGE_KEYS.BREATHE_HISTORY, {}),
       ]);
 
       const quoteDate = storedQuoteDate[1];
@@ -282,47 +301,41 @@ export default function HomeScreen({ navigation }: any) {
       let todayMoodLabel: string | null = null;
       let hasAnyHistory = false;
 
-      if (storedCheckinsRaw[1]) {
-        const parsedCheckins = JSON.parse(storedCheckinsRaw[1]);
-        if (Array.isArray(parsedCheckins) && parsedCheckins.length > 0) {
-          hasAnyHistory = true;
-          const moodRecords = parsedCheckins.filter(
-            (r: any) => r && r.type !== 'photo' && r.date
-          );
+      if (Array.isArray(parsedCheckins) && parsedCheckins.length > 0) {
+        hasAnyHistory = true;
+        const moodRecords = parsedCheckins.filter(
+          (r: any) => r && r.type !== 'photo' && r.date
+        );
 
-          moodRecords.forEach((record: any) => {
-            const parsedDate = new Date(record.date);
-            if (!isNaN(parsedDate.getTime())) {
-              const key = getLocalDateKey(parsedDate);
-              activeDateKeys.add(key);
-              if (key === todayKey) {
-                moodCompletedToday = true;
-                if (typeof record.mood === 'number' && record.mood >= 1 && record.mood <= 5) {
-                  todayMoodLabel = MOOD_LABELS[record.mood - 1];
-                }
+        moodRecords.forEach((record: any) => {
+          const parsedDate = new Date(record.date);
+          if (!isNaN(parsedDate.getTime())) {
+            const key = getLocalDateKey(parsedDate);
+            activeDateKeys.add(key);
+            if (key === todayKey) {
+              moodCompletedToday = true;
+              if (typeof record.mood === 'number' && record.mood >= 1 && record.mood <= 5) {
+                todayMoodLabel = MOOD_LABELS[record.mood - 1];
               }
             }
-          });
-        }
+          }
+        });
       }
 
       let breathingSessionsToday = 0;
-      if (storedBreatheRaw[1]) {
-        const parsedHistory = JSON.parse(storedBreatheRaw[1]);
-        if (parsedHistory && typeof parsedHistory === 'object') {
-          Object.entries(parsedHistory).forEach(([dateKey, count]) => {
-            const numericCount = Number(count) || 0;
-            if (numericCount > 0) {
-              hasAnyHistory = true;
-              activeDateKeys.add(dateKey);
-            }
-          });
+      if (parsedHistory && typeof parsedHistory === 'object') {
+        Object.entries(parsedHistory).forEach(([dateKey, count]) => {
+          const numericCount = Number(count) || 0;
+          if (numericCount > 0) {
+            hasAnyHistory = true;
+            activeDateKeys.add(dateKey);
+          }
+        });
 
-          const localCount = Number(parsedHistory[todayKey]) || 0;
-          const utcCount =
-            utcTodayKey !== todayKey ? Number(parsedHistory[utcTodayKey]) || 0 : 0;
-          breathingSessionsToday = Math.max(localCount, utcCount);
-        }
+        const localCount = Number(parsedHistory[todayKey]) || 0;
+        const utcCount =
+          utcTodayKey !== todayKey ? Number(parsedHistory[utcTodayKey]) || 0 : 0;
+        breathingSessionsToday = Math.max(localCount, utcCount);
       }
 
       const streakDays = computeActivityStreak(activeDateKeys, now);
@@ -462,339 +475,347 @@ export default function HomeScreen({ navigation }: any) {
   const bottomPadding = Math.max(insets.bottom, 12) + 118;
 
   return (
-    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
-      <AmbientBackground />
+    <>
+      <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+        <AmbientBackground />
 
-      <Animated.ScrollView
-        style={[styles.scrollView, { transform: [{ translateX: slideAnim }] }]}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingTop: topPadding, paddingBottom: bottomPadding },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <Animated.View style={[styles.topHeader, getEntranceStyle(animHeader, 8)]}>
-          <View style={[styles.logoShadowWrap, !isDark && styles.logoShadowLight]}>
-            <Image
-              source={require('../assets/Equinox Logo.png')}
-              style={styles.headerLogo}
-              resizeMode="contain"
-              accessibilityLabel="Equinox logo"
-            />
-          </View>
-
-          <TouchableOpacity
-            onPress={handleThemeToggle}
-            style={[
-              styles.themeBtn,
-              CARD_SHADOW,
-              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-            ]}
-            activeOpacity={0.78}
-            accessibilityRole="button"
-            accessibilityLabel={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-          >
-            <Animated.View
-              style={{ transform: [{ rotate: switchRotate }, { scale: switchScale }] }}
-            >
-              <Feather
-                name={isDark ? 'moon' : 'sun'}
-                size={20}
-                color={isDark ? COLORS.accentAmber : COLORS.primaryAccent}
+        <Animated.ScrollView
+          style={[styles.scrollView, { transform: [{ translateX: slideAnim }] }]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingTop: topPadding, paddingBottom: bottomPadding },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <Animated.View style={[styles.topHeader, getEntranceStyle(animHeader, 8)]}>
+            <View style={[styles.logoShadowWrap, !isDark && styles.logoShadowLight]}>
+              <Image
+                source={require('../assets/Equinox Logo.png')}
+                style={styles.headerLogo}
+                resizeMode="contain"
+                accessibilityLabel="Equinox logo"
               />
-            </Animated.View>
-          </TouchableOpacity>
-        </Animated.View>
+            </View>
 
-        <Animated.View style={[styles.calendarSection, getEntranceStyle(animCalendar, 10)]}>
-          <View style={styles.dateHeaderCenter}>
-            <Text
-              style={[styles.todayText, { color: COLORS.textPrimary }]}
-              accessibilityRole="header"
-              maxFontSizeMultiplier={1.3}
-            >
-              Today
-            </Text>
-            <Text
+            <TouchableOpacity
+              onPress={handleThemeToggle}
               style={[
-                styles.fullDateText,
-                { color: isDark ? COLORS.accentAmber : COLORS.primaryAccent },
+                styles.themeBtn,
+                CARD_SHADOW,
+                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
               ]}
-              maxFontSizeMultiplier={1.25}
+              activeOpacity={0.78}
+              accessibilityRole="button"
+              accessibilityLabel={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             >
-              {formattedFullDate}
-            </Text>
-          </View>
-
-          <View
-            style={styles.weekStrip}
-            accessibilityRole="summary"
-            accessibilityLabel={'Current week calendar. Today is ' + formattedFullDate}
-          >
-            {weekDays.map((day) => {
-              const DayWrapper = day.isToday ? Animated.View : View;
-              const capsuleAnimStyle = day.isToday
-                ? { transform: [{ scale: todayCapsuleScale }] }
-                : undefined;
-
-              return (
-                <DayWrapper
-                  key={day.key}
-                  accessible
-                  accessibilityLabel={day.isToday ? 'Today, ' + day.fullLabel : day.fullLabel}
-                  style={[
-                    styles.dayCol,
-                    day.isToday && [
-                      styles.todayCapsule,
-                      isDark ? styles.todayCapsuleDark : styles.todayCapsuleLight,
-                    ],
-                    capsuleAnimStyle,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.dayLabel,
-                      { color: day.isToday ? COLORS.textPrimary : COLORS.textSecondary },
-                    ]}
-                    numberOfLines={1}
-                    maxFontSizeMultiplier={1.15}
-                  >
-                    {day.dayLabel}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.dayNum,
-                      {
-                        color: day.isToday ? COLORS.primaryAccent : COLORS.textPrimary,
-                        fontFamily: day.isToday ? 'Manrope_800ExtraBold' : 'Manrope_700Bold',
-                      },
-                    ]}
-                    numberOfLines={1}
-                    maxFontSizeMultiplier={1.15}
-                  >
-                    {day.dayNum}
-                  </Text>
-                </DayWrapper>
-              );
-            })}
-          </View>
-        </Animated.View>
-
-        <Animated.View style={[styles.sectionGap, getEntranceStyle(animQuote, 12)]}>
-          <LinearGradient
-            colors={
-              isDark
-                ? (['#10264C', '#0D1F40'] as const)
-                : (['#FFFFFF', '#F2F7FF'] as const)
-            }
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[
-              styles.quoteCard,
-              CARD_SHADOW,
-              { borderColor: COLORS.border },
-            ]}
-            accessible
-            accessibilityLabel={'Daily mindfulness quote: ' + dailyQuote}
-          >
-            <LotusWatermark
-              color={isDark ? COLORS.accentCyan : COLORS.primaryAccent}
-              pulseAnim={lotusPulseAnim}
-            />
-
-            <View style={styles.quoteTopRow}>
-              <Feather name="message-square" size={14} color={COLORS.accentAmber} />
-              <Text
-                style={[styles.quoteTag, { color: COLORS.primaryAccent }]}
-                maxFontSizeMultiplier={1.2}
+              <Animated.View
+                style={{ transform: [{ rotate: switchRotate }, { scale: switchScale }] }}
               >
-                DAILY MINDFULNESS
+                <Feather
+                  name={isDark ? 'moon' : 'sun'}
+                  size={20}
+                  color={isDark ? COLORS.accentAmber : COLORS.primaryAccent}
+                />
+              </Animated.View>
+            </TouchableOpacity>
+          </Animated.View>
+
+          <Animated.View style={[styles.calendarSection, getEntranceStyle(animCalendar, 10)]}>
+            <View style={styles.dateHeaderCenter}>
+              <Text
+                style={[styles.todayText, { color: COLORS.textPrimary }]}
+                accessibilityRole="header"
+                maxFontSizeMultiplier={1.3}
+              >
+                Today
+              </Text>
+              <Text
+                style={[
+                  styles.fullDateText,
+                  { color: isDark ? COLORS.accentAmber : COLORS.primaryAccent },
+                ]}
+                maxFontSizeMultiplier={1.25}
+              >
+                {formattedFullDate}
               </Text>
             </View>
 
-            <Text
-              style={[styles.quoteText, { color: COLORS.textPrimary }]}
-              maxFontSizeMultiplier={1.35}
+            <View
+              style={styles.weekStrip}
+              accessibilityRole="summary"
+              accessibilityLabel={'Current week calendar. Today is ' + formattedFullDate}
             >
-              “{dailyQuote}”
-            </Text>
-          </LinearGradient>
-        </Animated.View>
+              {weekDays.map((day) => {
+                const DayWrapper = day.isToday ? Animated.View : View;
+                const capsuleAnimStyle = day.isToday
+                  ? { transform: [{ scale: todayCapsuleScale }] }
+                  : undefined;
 
-        <Animated.View style={getEntranceStyle(animProgress, 12)}>
-          <DailyProgressRow data={progressData} />
-        </Animated.View>
+                return (
+                  <DayWrapper
+                    key={day.key}
+                    accessible
+                    accessibilityLabel={day.isToday ? 'Today, ' + day.fullLabel : day.fullLabel}
+                    style={[
+                      styles.dayCol,
+                      day.isToday && [
+                        styles.todayCapsule,
+                        isDark ? styles.todayCapsuleDark : styles.todayCapsuleLight,
+                      ],
+                      capsuleAnimStyle,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.dayLabel,
+                        { color: day.isToday ? COLORS.textPrimary : COLORS.textSecondary },
+                      ]}
+                      numberOfLines={1}
+                      maxFontSizeMultiplier={1.15}
+                    >
+                      {day.dayLabel}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.dayNum,
+                        {
+                          color: day.isToday ? COLORS.primaryAccent : COLORS.textPrimary,
+                          fontFamily: day.isToday ? 'Manrope_800ExtraBold' : 'Manrope_700Bold',
+                        },
+                      ]}
+                      numberOfLines={1}
+                      maxFontSizeMultiplier={1.15}
+                    >
+                      {day.dayNum}
+                    </Text>
+                  </DayWrapper>
+                );
+              })}
+            </View>
+          </Animated.View>
 
-        {progressData.isLoaded && !progressData.moodCompletedToday && (
-          <Animated.View style={[styles.sectionGap, getEntranceStyle(animCheckIn, 12)]}>
+          <Animated.View style={[styles.sectionGap, getEntranceStyle(animQuote, 12)]}>
+            <LinearGradient
+              colors={
+                isDark
+                  ? (['#10264C', '#0D1F40'] as const)
+                  : (['#FFFFFF', '#F2F7FF'] as const)
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[
+                styles.quoteCard,
+                CARD_SHADOW,
+                { borderColor: COLORS.border },
+              ]}
+              accessible
+              accessibilityLabel={'Daily mindfulness quote: ' + dailyQuote}
+            >
+              <LotusWatermark
+                color={isDark ? COLORS.accentCyan : COLORS.primaryAccent}
+                pulseAnim={lotusPulseAnim}
+              />
+
+              <View style={styles.quoteTopRow}>
+                <Feather name="message-square" size={14} color={COLORS.accentAmber} />
+                <Text
+                  style={[styles.quoteTag, { color: COLORS.primaryAccent }]}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  DAILY MINDFULNESS
+                </Text>
+              </View>
+
+              <Text
+                style={[styles.quoteText, { color: COLORS.textPrimary }]}
+                maxFontSizeMultiplier={1.35}
+              >
+                “{dailyQuote}”
+              </Text>
+            </LinearGradient>
+          </Animated.View>
+
+          <Animated.View style={getEntranceStyle(animProgress, 12)}>
+            <DailyProgressRow data={progressData} />
+          </Animated.View>
+
+          {progressData.isLoaded && !progressData.moodCompletedToday && (
+            <Animated.View style={[styles.sectionGap, getEntranceStyle(animCheckIn, 12)]}>
+              <PressableCard
+                onPress={() => navigation.navigate('CheckIn')}
+                reduceMotion={reduceMotion}
+                accessibilityLabel="Daily Mood Check-in. Track your emotional state and triggers."
+                accessibilityHint="Opens the daily mood check-in flow"
+              >
+                <LinearGradient
+                  colors={
+                    isDark
+                      ? (['#0E2952', '#0A1C38'] as const)
+                      : (['#FFFFFF', '#EEF5FF'] as const)
+                  }
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[
+                    styles.primaryCard,
+                    CARD_SHADOW,
+                    isDark ? styles.primaryCardGlowDark : styles.primaryCardGlowLight,
+                  ]}
+                >
+                  <View style={styles.primaryCardRow}>
+                    <View
+                      style={[
+                        styles.primaryIconContainer,
+                        {
+                          backgroundColor: COLORS.accentSoft,
+                          borderColor: COLORS.accentSoftBorder,
+                        },
+                      ]}
+                    >
+                      <Feather name="smile" size={24} color={COLORS.primaryAccent} />
+                    </View>
+
+                    <View style={styles.primaryTextCol}>
+                      <Text
+                        style={[styles.primaryTitle, { color: COLORS.textPrimary }]}
+                        maxFontSizeMultiplier={1.25}
+                      >
+                        Daily Mood Check-in
+                      </Text>
+                      <Text
+                        style={[styles.primaryDesc, { color: COLORS.textSecondary }]}
+                        maxFontSizeMultiplier={1.25}
+                      >
+                        Track your emotional state and triggers
+                      </Text>
+                    </View>
+
+                    <Feather
+                      name="chevron-right"
+                      size={22}
+                      color={isDark ? COLORS.textPrimary : COLORS.primaryAccent}
+                    />
+                  </View>
+                </LinearGradient>
+              </PressableCard>
+            </Animated.View>
+          )}
+
+          <Animated.View style={[styles.featureGrid, getEntranceStyle(animFeatures, 12)]}>
             <PressableCard
-              onPress={() => navigation.navigate('CheckIn')}
+              onPress={() => navigation.navigate('Trend')}
               reduceMotion={reduceMotion}
-              accessibilityLabel="Daily Mood Check-in. Track your emotional state and triggers."
-              accessibilityHint="Opens the daily mood check-in flow"
+              style={styles.featureCardWrapper}
+              accessibilityLabel="Insights. Weekly Progress."
+              accessibilityHint="Opens mood analytics and history"
+            >
+              <LinearGradient
+                colors={COLORS.insightsGradient}
+                start={{ x: 0.2, y: 0 }}
+                end={{ x: 0.8, y: 1 }}
+                style={[
+                  styles.featureCard,
+                  CARD_SHADOW,
+                  { borderColor: COLORS.border },
+                ]}
+              >
+                <View style={styles.featureTopRow}>
+                  <Feather name="bar-chart-2" size={22} color={COLORS.accentAmber} />
+                  <Text
+                    style={[styles.featureTitle, { color: COLORS.textPrimary }]}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    Insights
+                  </Text>
+                </View>
+
+                <View style={styles.featureBottomRow}>
+                  <Text
+                    style={[styles.featureSubtitle, { color: COLORS.textSecondary }]}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    Weekly Progress
+                  </Text>
+                  <Feather
+                    name="chevron-right"
+                    size={18}
+                    color={isDark ? COLORS.textSecondary : COLORS.primaryAccent}
+                  />
+                </View>
+              </LinearGradient>
+            </PressableCard>
+
+            <PressableCard
+              onPress={() => navigation.navigate('Breathe')}
+              reduceMotion={reduceMotion}
+              style={styles.featureCardWrapper}
+              accessibilityLabel="Breathing. 60 Sec."
+              accessibilityHint="Starts a guided breathing session"
             >
               <LinearGradient
                 colors={
                   isDark
-                    ? (['#0E2952', '#0A1C38'] as const)
-                    : (['#FFFFFF', '#EEF5FF'] as const)
+                    ? (['#11274D', '#0C1D3B'] as const)
+                    : COLORS.breathingGradient
                 }
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={[
-                  styles.primaryCard,
-                  CARD_SHADOW,
-                  isDark ? styles.primaryCardGlowDark : styles.primaryCardGlowLight,
+                  styles.featureCard,
+                  isDark ? CARD_SHADOW : styles.breathingShadowLight,
+                  {
+                    borderColor: isDark ? COLORS.border : COLORS.breathingBorder,
+                  },
                 ]}
               >
-                <View style={styles.primaryCardRow}>
-                  <View
+                <View style={styles.featureTopRow}>
+                  <Feather
+                    name="wind"
+                    size={22}
+                    color={isDark ? COLORS.accentAmber : '#FFFFFF'}
+                  />
+                  <Text
                     style={[
-                      styles.primaryIconContainer,
-                      {
-                        backgroundColor: COLORS.accentSoft,
-                        borderColor: COLORS.accentSoftBorder,
-                      },
+                      styles.featureTitle,
+                      { color: isDark ? COLORS.textPrimary : '#FFFFFF' },
                     ]}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.2}
                   >
-                    <Feather name="smile" size={24} color={COLORS.primaryAccent} />
-                  </View>
+                    Breathing
+                  </Text>
+                </View>
 
-                  <View style={styles.primaryTextCol}>
-                    <Text
-                      style={[styles.primaryTitle, { color: COLORS.textPrimary }]}
-                      maxFontSizeMultiplier={1.25}
-                    >
-                      Daily Mood Check-in
-                    </Text>
-                    <Text
-                      style={[styles.primaryDesc, { color: COLORS.textSecondary }]}
-                      maxFontSizeMultiplier={1.25}
-                    >
-                      Track your emotional state and triggers
-                    </Text>
-                  </View>
-
+                <View style={styles.featureBottomRow}>
+                  <Text
+                    style={[
+                      styles.breathingDurationText,
+                      { color: isDark ? COLORS.textPrimary : '#FFFFFF' },
+                    ]}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    60 Sec
+                  </Text>
                   <Feather
                     name="chevron-right"
-                    size={22}
-                    color={isDark ? COLORS.textPrimary : COLORS.primaryAccent}
+                    size={18}
+                    color={isDark ? COLORS.textSecondary : '#FFFFFF'}
                   />
                 </View>
               </LinearGradient>
             </PressableCard>
           </Animated.View>
-        )}
+        </Animated.ScrollView>
+      </LinearGradient>
 
-        <Animated.View style={[styles.featureGrid, getEntranceStyle(animFeatures, 12)]}>
-          <PressableCard
-            onPress={() => navigation.navigate('Trend')}
-            reduceMotion={reduceMotion}
-            style={styles.featureCardWrapper}
-            accessibilityLabel="Insights. Weekly Progress."
-            accessibilityHint="Opens mood analytics and history"
-          >
-            <LinearGradient
-              colors={COLORS.insightsGradient}
-              start={{ x: 0.2, y: 0 }}
-              end={{ x: 0.8, y: 1 }}
-              style={[
-                styles.featureCard,
-                CARD_SHADOW,
-                { borderColor: COLORS.border },
-              ]}
-            >
-              <View style={styles.featureTopRow}>
-                <Feather name="bar-chart-2" size={22} color={COLORS.accentAmber} />
-                <Text
-                  style={[styles.featureTitle, { color: COLORS.textPrimary }]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  Insights
-                </Text>
-              </View>
-
-              <View style={styles.featureBottomRow}>
-                <Text
-                  style={[styles.featureSubtitle, { color: COLORS.textSecondary }]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  Weekly Progress
-                </Text>
-                <Feather
-                  name="chevron-right"
-                  size={18}
-                  color={isDark ? COLORS.textSecondary : COLORS.primaryAccent}
-                />
-              </View>
-            </LinearGradient>
-          </PressableCard>
-
-          <PressableCard
-            onPress={() => navigation.navigate('Breathe')}
-            reduceMotion={reduceMotion}
-            style={styles.featureCardWrapper}
-            accessibilityLabel="Breathing. 60 Sec."
-            accessibilityHint="Starts a guided breathing session"
-          >
-            <LinearGradient
-              colors={
-                isDark
-                  ? (['#11274D', '#0C1D3B'] as const)
-                  : COLORS.breathingGradient
-              }
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[
-                styles.featureCard,
-                isDark ? CARD_SHADOW : styles.breathingShadowLight,
-                {
-                  borderColor: isDark ? COLORS.border : COLORS.breathingBorder,
-                },
-              ]}
-            >
-              <View style={styles.featureTopRow}>
-                <Feather
-                  name="wind"
-                  size={22}
-                  color={isDark ? COLORS.accentAmber : '#FFFFFF'}
-                />
-                <Text
-                  style={[
-                    styles.featureTitle,
-                    { color: isDark ? COLORS.textPrimary : '#FFFFFF' },
-                  ]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  Breathing
-                </Text>
-              </View>
-
-              <View style={styles.featureBottomRow}>
-                <Text
-                  style={[
-                    styles.breathingDurationText,
-                    { color: isDark ? COLORS.textPrimary : '#FFFFFF' },
-                  ]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  60 Sec
-                </Text>
-                <Feather
-                  name="chevron-right"
-                  size={18}
-                  color={isDark ? COLORS.textSecondary : '#FFFFFF'}
-                />
-              </View>
-            </LinearGradient>
-          </PressableCard>
-        </Animated.View>
-      </Animated.ScrollView>
-    </LinearGradient>
+      <FirstTimeGuideModal
+        visible={showFirstTimeGuide}
+        onClose={() => setShowFirstTimeGuide(false)}
+        onGoToProfile={() => navigation.navigate('Profile')}
+      />
+    </>
   );
 }
 

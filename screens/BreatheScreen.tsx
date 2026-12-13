@@ -11,19 +11,18 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Path } from 'react-native-svg';
 import Reanimated, {
   useSharedValue,
   useAnimatedProps,
   withTiming,
-  withRepeat,
   Easing as ReanimatedEasing,
   cancelAnimation,
 } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, useTheme, AmbientBackground } from '../theme';
 import { trackTrialAction } from '../utils/trialTelemetry';
+import { getSensitiveItem, setSensitiveItem } from '../utils/secureStorage';
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 
@@ -164,10 +163,10 @@ export default function BreatheScreen({ navigation }: any) {
           setCompleted(true);
           if (!completedSessionRef.current) {
             completedSessionRef.current = true;
-            AsyncStorage.getItem(DAILY_BREATHE_KEY)
+            getSensitiveItem(DAILY_BREATHE_KEY)
               .then((raw) => {
                 const count = raw ? parseInt(raw, 10) || 0 : 0;
-                return AsyncStorage.setItem(DAILY_BREATHE_KEY, String(count + 1));
+                return setSensitiveItem(DAILY_BREATHE_KEY, String(count + 1));
               })
               .catch(() => {});
             trackTrialAction('breathe_completed', { durationSeconds: selectedSeconds });

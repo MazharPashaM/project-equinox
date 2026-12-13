@@ -15,16 +15,22 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Feather } from '@expo/vector-icons';
 import { SPACING, RADIUS, useTheme, AmbientBackground } from '../theme';
 import SpringModal from '../components/SpringModal';
+import { SENSITIVE_STORAGE_KEYS, setSensitiveItem } from '../utils/secureStorage';
+import {
+  getPrivacyConsent,
+  setOnboardingCompleted,
+  setPrivacyConsent,
+} from '../utils/privacyConsent';
 
 export default function OnboardingScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
 
   const [nickname, setNickname] = useState('');
+  const [telemetryOptIn, setTelemetryOptIn] = useState(false);
   const [toast, setToast] = useState({ visible: false, title: '', message: '' });
   const [showPolicyModal, setShowPolicyModal] = useState(false);
 
@@ -97,6 +103,12 @@ export default function OnboardingScreen({ navigation }: any) {
     }).start();
   };
 
+  useEffect(() => {
+    getPrivacyConsent()
+      .then((c) => setTelemetryOptIn(c.telemetryConsent))
+      .catch(() => {});
+  }, []);
+
   const handleContinue = async () => {
     const trimmedName = nickname.trim();
     if (!trimmedName) {
@@ -109,7 +121,9 @@ export default function OnboardingScreen({ navigation }: any) {
     }
 
     try {
-      await AsyncStorage.setItem('equinox_nickname', trimmedName);
+      await setSensitiveItem(SENSITIVE_STORAGE_KEYS.NICKNAME, trimmedName);
+      await setPrivacyConsent({ telemetryConsent: telemetryOptIn });
+      await setOnboardingCompleted(true);
       navigation.replace('CheckIn', { isInitial: true });
     } catch (error) {
       console.error('Failed to save nickname:', error);
@@ -203,6 +217,39 @@ export default function OnboardingScreen({ navigation }: any) {
               maxLength={28}
               accessibilityLabel="Enter your nickname"
             />
+
+            <TouchableOpacity
+              onPress={() => setTelemetryOptIn((prev) => !prev)}
+              activeOpacity={0.8}
+              style={[
+                styles.consentRow,
+                {
+                  backgroundColor: COLORS.surfaceCard,
+                  borderColor: telemetryOptIn ? COLORS.primaryAccent : COLORS.border,
+                },
+              ]}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: telemetryOptIn }}
+              accessibilityLabel="Optional: Share anonymous trial usage events"
+            >
+              <View
+                style={[
+                  styles.checkbox,
+                  {
+                    borderColor: telemetryOptIn ? COLORS.primaryAccent : COLORS.textMuted,
+                    backgroundColor: telemetryOptIn ? COLORS.primaryAccent : 'transparent',
+                  },
+                ]}
+              >
+                {telemetryOptIn ? <Feather name="check" size={13} color="#FFFFFF" /> : null}
+              </View>
+              <Text
+                style={[styles.consentText, { color: COLORS.textSecondary }]}
+                maxFontSizeMultiplier={1.25}
+              >
+                Optional: Share anonymous feature usage counts to help improve this trial (off by default, no notes or nicknames).
+              </Text>
+            </TouchableOpacity>
 
             <Animated.View style={[styles.actionBlock, { opacity: fadeBtn }]}>
               <Animated.View style={[styles.fullWidthBtn, { transform: [{ scale: btnScale }] }]}>
@@ -309,9 +356,19 @@ export default function OnboardingScreen({ navigation }: any) {
         >
           •{' '}
           <Text style={[styles.policyBold, { color: COLORS.textPrimary }]}>
-            Local-First Storage:
+            Encrypted Local Storage:
           </Text>{' '}
-          Your nickname, mood entries, notes, and photos stay exclusively on your device using AsyncStorage. Nothing is uploaded to external servers.
+          Your nickname, mood entries, notes, and photos are stored locally on your device in encrypted storage. Private journal notes are never uploaded by default.
+        </Text>
+        <Text
+          style={[styles.policyBody, { color: COLORS.textSecondary }]}
+          maxFontSizeMultiplier={1.25}
+        >
+          •{' '}
+          <Text style={[styles.policyBold, { color: COLORS.textPrimary }]}>
+            Optional External Services:
+          </Text>{' '}
+          Anonymous trial telemetry and external AI summaries are off by default and require your explicit consent in Profile → Privacy & Data. When online, the Quotes tab fetches daily quotes from ZenQuotes and background images from Picsum.
         </Text>
         <Text
           style={[styles.policyBody, { color: COLORS.textSecondary }]}
@@ -403,6 +460,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     textAlign: 'center',
     marginBottom: SPACING.lg,
+  },
+  consentRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginBottom: SPACING.md,
+    minHeight: 48,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  consentText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: 'Manrope_500Medium',
   },
   actionBlock: {
     width: '100%',

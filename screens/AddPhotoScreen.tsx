@@ -14,10 +14,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Feather } from '@expo/vector-icons';
 import { SPACING, RADIUS, useTheme, AmbientBackground } from '../theme';
 import SpringModal from '../components/SpringModal';
+import { loadActiveCheckins, saveActiveCheckins } from '../utils/demoData';
+import {
+  generateStableRecordId,
+  persistPhotoToAppStorage,
+} from '../utils/photoStorage';
 
 export default function AddPhotoScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
@@ -68,16 +72,17 @@ export default function AddPhotoScreen({ navigation }: any) {
     setIsSaving(true);
 
     try {
+      const persistentUri = await persistPhotoToAppStorage(photoUri);
       const newRecord = {
+        id: generateStableRecordId('photo'),
         type: 'photo',
-        imageUri: photoUri,
+        imageUri: persistentUri,
         note: note.trim(),
         date: new Date().toISOString(),
       };
-      const existingData = await AsyncStorage.getItem('equinox_checkins');
-      const checkinsArray = existingData ? JSON.parse(existingData) : [];
+      const checkinsArray = await loadActiveCheckins();
       checkinsArray.push(newRecord);
-      await AsyncStorage.setItem('equinox_checkins', JSON.stringify(checkinsArray));
+      await saveActiveCheckins(checkinsArray);
 
       navigation.goBack();
     } catch (error) {
