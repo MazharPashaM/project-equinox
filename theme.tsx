@@ -226,8 +226,18 @@ const LIGHT_CARD_SHADOW: ViewStyle = {
   elevation: 2,
 };
 
+export const USE_RIBBON_MESH_BACKGROUND = true;
+
 export const AmbientBackground: React.FC = () => {
   const { COLORS: activeColors, isDark } = useTheme();
+
+  if (USE_RIBBON_MESH_BACKGROUND) {
+    // Lazy-require avoids circular import between theme.tsx and RibbonMeshBackground.tsx
+    const RibbonMeshBackground =
+      require('./components/RibbonMeshBackground').default;
+    return <RibbonMeshBackground />;
+  }
+
   const topOpacity = isDark ? '0.12' : '0.14';
   const midOpacity = isDark ? '0.07' : '0.09';
 
