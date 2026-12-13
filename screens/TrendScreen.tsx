@@ -410,16 +410,16 @@ export default function TrendScreen() {
         Animated.parallel([
           Animated.timing(slideAnim, {
             toValue: 0,
-            duration: 440,
+            duration: 280,
             easing: Easing.bezier(0.22, 1, 0.36, 1),
             useNativeDriver: true,
           }),
           Animated.stagger(
-            70,
+            38,
             entranceAnims.map((a) =>
               Animated.timing(a, {
                 toValue: 1,
-                duration: 440,
+                duration: 280,
                 easing: Easing.bezier(0.22, 1, 0.36, 1),
                 useNativeDriver: true,
               })
