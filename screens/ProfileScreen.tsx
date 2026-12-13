@@ -231,7 +231,6 @@ export default function ProfileScreen({ navigation }: any) {
   const animSettings = useRef(new Animated.Value(1)).current;
   const animErase = useRef(new Animated.Value(1)).current;
   const themeSwitchAnim = useRef(new Animated.Value(isDark ? 1 : 0)).current;
-  const hasAnimatedEntrance = useRef(false);
 
   const showNotice = (title: string, message: string) => {
     setPopupNotice({ visible: true, title, message });
@@ -331,12 +330,11 @@ export default function ProfileScreen({ navigation }: any) {
         animErase,
       ];
 
-      if (reduceMotion || hasAnimatedEntrance.current) {
+      if (reduceMotion) {
         animBg.setValue(0);
         sectionAnims.forEach((a) => a.setValue(1));
       } else {
-        hasAnimatedEntrance.current = true;
-        const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
+        const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
         sectionAnims.forEach((a) => a.setValue(0));
         animBg.setValue(startX);
 
@@ -348,7 +346,7 @@ export default function ProfileScreen({ navigation }: any) {
             useNativeDriver: true,
           }),
           Animated.stagger(
-            55,
+            65,
             sectionAnims.map((a) =>
               Animated.spring(a, {
                 toValue: 1,

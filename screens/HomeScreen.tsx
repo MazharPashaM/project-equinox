@@ -178,7 +178,6 @@ export default function HomeScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
-  const hasAnimatedEntrance = useRef(false);
 
   const [showFirstTimeGuide, setShowFirstTimeGuide] = useState(false);
   const [dailyQuote, setDailyQuote] = useState(QUOTES[0]);
@@ -361,7 +360,7 @@ export default function HomeScreen({ navigation }: any) {
       setCurrentDate(now);
       loadDashboardData(now);
 
-      if (reduceMotion || hasAnimatedEntrance.current) {
+      if (reduceMotion) {
         slideAnim.setValue(0);
         todayCapsuleScale.setValue(1);
         [animHeader, animCalendar, animQuote, animCheckIn, animProgress, animFeatures].forEach(
@@ -370,8 +369,7 @@ export default function HomeScreen({ navigation }: any) {
         return;
       }
 
-      hasAnimatedEntrance.current = true;
-      const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
+      const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
       slideAnim.setValue(startX);
       todayCapsuleScale.setValue(0.88);
       [animHeader, animCalendar, animQuote, animCheckIn, animProgress, animFeatures].forEach(

@@ -366,7 +366,6 @@ export default function TrendScreen() {
 
   const datasetShiftAnim = useRef(new Animated.Value(1)).current;
   const isFirstDatasetRender = useRef(true);
-  const hasAnimatedEntrance = useRef(false);
   const chartScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
@@ -398,28 +397,27 @@ export default function TrendScreen() {
 
       const entranceAnims = [animHeader, animOverview, animAi, animChart, animRecords];
 
-      if (reduceMotion || hasAnimatedEntrance.current) {
+      if (reduceMotion) {
         slideAnim.setValue(0);
         entranceAnims.forEach((a) => a.setValue(1));
       } else {
-        hasAnimatedEntrance.current = true;
-        const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
+        const startX = globalNavDirection === 'right' ? width * 0.05 : -width * 0.05;
         slideAnim.setValue(startX);
         entranceAnims.forEach((a) => a.setValue(0));
 
         Animated.parallel([
           Animated.timing(slideAnim, {
             toValue: 0,
-            duration: 280,
+            duration: 360,
             easing: Easing.bezier(0.22, 1, 0.36, 1),
             useNativeDriver: true,
           }),
           Animated.stagger(
-            55,
+            75,
             entranceAnims.map((a) =>
               Animated.timing(a, {
                 toValue: 1,
-                duration: 280,
+                duration: 360,
                 easing: Easing.bezier(0.22, 1, 0.36, 1),
                 useNativeDriver: true,
               })
