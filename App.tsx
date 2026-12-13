@@ -1,6 +1,7 @@
 import { trackTrialAction } from './utils/trialTelemetry';
 import React, { useState, useEffect, useMemo } from 'react';
 import { StatusBar, AppState, Appearance } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -15,6 +16,7 @@ import {
 } from '@expo-google-fonts/manrope';
 import { ThemeProvider, useTheme, DARK_COLORS, LIGHT_COLORS } from './theme';
 import { AppStartupSkeleton } from './components/Skeleton';
+import AnimatedSplashScreen from './components/AnimatedSplashScreen';
 import {
   SENSITIVE_STORAGE_KEYS,
   getSensitiveItem,
@@ -41,6 +43,8 @@ import ProfileScreen from './screens/ProfileScreen';
 import CounsellorScreen from './screens/CounsellorScreen';
 import AddPhotoScreen from './screens/AddPhotoScreen';
 import CustomTabBar from './components/CustomTabBar';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -107,6 +111,7 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
 
 export default function App() {
   const [isFirstLaunch, setIsFirstLaunch] = useState<boolean | null>(null);
+  const [splashDone, setSplashDone] = useState(false);
 
   const [fontsLoaded, fontError] = useFonts({
     Manrope_400Regular,
@@ -165,16 +170,24 @@ export default function App() {
     };
   }, []);
 
-  if ((!fontsLoaded && !fontError) || isFirstLaunch === null) {
-    const startupColors =
-      Appearance.getColorScheme() === 'light' ? LIGHT_COLORS : DARK_COLORS;
-    return <AppStartupSkeleton colorsOverride={startupColors} />;
-  }
+  const isAppReady = (fontsLoaded || Boolean(fontError)) && isFirstLaunch !== null;
+  const startupColors =
+    Appearance.getColorScheme() === 'light' ? LIGHT_COLORS : DARK_COLORS;
 
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <NavigationWrapper isFirstLaunch={isFirstLaunch} />
+        {isAppReady ? (
+          <NavigationWrapper isFirstLaunch={isFirstLaunch} />
+        ) : (
+          <AppStartupSkeleton colorsOverride={startupColors} />
+        )}
+        {!splashDone && (
+          <AnimatedSplashScreen
+            isReady={isAppReady}
+            onFinish={() => setSplashDone(true)}
+          />
+        )}
       </ThemeProvider>
     </SafeAreaProvider>
   );
