@@ -6,7 +6,6 @@ import {
   FlatList,
   Animated,
   Image,
-  ActivityIndicator,
   useWindowDimensions,
   AccessibilityInfo,
 } from 'react-native';
@@ -18,6 +17,7 @@ import { BlurView } from 'expo-blur';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, SHADOWS, useTheme } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
+import { QuoteViewerSkeleton } from '../components/Skeleton';
 
 const DAILY_QUOTES_READ_KEY = 'equinox_daily_quotes_read';
 
@@ -347,9 +347,7 @@ export default function QuoteViewerScreen() {
       ]}
     >
       {isLoading ? (
-        <View style={styles.loaderContainer}>
-          <ActivityIndicator size="large" color={COLORS.primaryAccent} />
-        </View>
+        <QuoteViewerSkeleton topPadding={Math.max(insets.top + 16, 48)} />
       ) : (
         <>
           <FlatList

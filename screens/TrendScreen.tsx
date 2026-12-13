@@ -8,7 +8,6 @@ import {
   Animated,
   Easing,
   TouchableOpacity,
-  ActivityIndicator,
   useWindowDimensions,
   AccessibilityInfo,
 } from 'react-native';
@@ -22,6 +21,7 @@ import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
 import MoodDonutChart from '../components/MoodDonutChart';
 import EntryDetailModal from '../components/EntryDetailModal';
+import { SkeletonBox, SkeletonText, TrendScreenSkeleton } from '../components/Skeleton';
 import {
   AnalyticsPeriod,
   DateFilterKey,
@@ -670,9 +670,7 @@ export default function TrendScreen() {
       <AmbientBackground />
 
       {isLoading ? (
-        <View style={styles.centerState}>
-          <ActivityIndicator size="large" color={COLORS.primaryAccent} />
-        </View>
+        <TrendScreenSkeleton topPadding={topPadding} />
       ) : (
         <Animated.ScrollView
           contentContainerStyle={[
@@ -788,21 +786,25 @@ export default function TrendScreen() {
                 accessibilityLabel="Refresh AI Summary"
               >
                 {isAiLoading ? (
-                  <ActivityIndicator size="small" color={COLORS.primaryAccent} />
+                  <SkeletonBox width={18} height={18} borderRadius={9} />
                 ) : (
                   <Feather name="refresh-cw" size={15} color={COLORS.textSecondary} />
                 )}
               </TouchableOpacity>
             </View>
 
-            {aiBullets.map((bullet, idx) => (
-              <Text
-                key={idx}
-                style={[styles.aiBulletText, { color: COLORS.textSecondary }]}
-              >
-                • {bullet}
-              </Text>
-            ))}
+            {isAiLoading && aiBullets.length === 0 ? (
+              <SkeletonText lines={3} widths={['92%', '85%', '72%']} lineHeight={13} gap={8} />
+            ) : (
+              aiBullets.map((bullet, idx) => (
+                <Text
+                  key={idx}
+                  style={[styles.aiBulletText, { color: COLORS.textSecondary }]}
+                >
+                  • {bullet}
+                </Text>
+              ))
+            )}
             <Text style={[styles.cardSub, { color: COLORS.textMuted, marginTop: 6, fontSize: 11 }]}>
               Descriptive observations based on your entries—not a clinical or medical conclusion.
             </Text>

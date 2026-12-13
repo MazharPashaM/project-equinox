@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Feather, FontAwesome5 } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme } from '../theme';
+import { SkeletonBox } from './Skeleton';
 
 export interface DailyProgressData {
   moodCompletedToday: boolean;
@@ -73,7 +74,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
           </Text>
         </View>
 
-        {data.isLoaded && (
+        {data.isLoaded ? (
           <View
             style={[
               styles.statusPill,
@@ -106,6 +107,8 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
               {isOnTrack ? 'On Track!' : 'In Progress'}
             </Text>
           </View>
+        ) : (
+          <SkeletonBox width={82} height={24} borderRadius={RADIUS.pill} />
         )}
       </View>
 
@@ -119,13 +122,17 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
             color={COLORS.primaryAccent}
             style={styles.metricIcon}
           />
-          <Text
-            style={[styles.metricValue, { color: COLORS.textPrimary }]}
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.2}
-          >
-            {moodCountText}
-          </Text>
+          {data.isLoaded ? (
+            <Text
+              style={[styles.metricValue, { color: COLORS.textPrimary }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+            >
+              {moodCountText}
+            </Text>
+          ) : (
+            <SkeletonBox width={36} height={20} style={{ marginVertical: 3 }} />
+          )}
           <Text
             style={[styles.metricLabel, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.15}
@@ -149,13 +156,17 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
             color={COLORS.accentAmber}
             style={styles.metricIcon}
           />
-          <Text
-            style={[styles.metricValue, { color: COLORS.textPrimary }]}
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.2}
-          >
-            {breathingCountText}
-          </Text>
+          {data.isLoaded ? (
+            <Text
+              style={[styles.metricValue, { color: COLORS.textPrimary }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+            >
+              {breathingCountText}
+            </Text>
+          ) : (
+            <SkeletonBox width={28} height={20} style={{ marginVertical: 3 }} />
+          )}
           <Text
             style={[styles.metricLabel, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.15}
@@ -179,13 +190,17 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
             color={COLORS.accentAmber}
             style={styles.metricIcon}
           />
-          <Text
-            style={[styles.metricValue, { color: COLORS.textPrimary }]}
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.2}
-          >
-            {streakText}
-          </Text>
+          {data.isLoaded ? (
+            <Text
+              style={[styles.metricValue, { color: COLORS.textPrimary }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+            >
+              {streakText}
+            </Text>
+          ) : (
+            <SkeletonBox width={54} height={20} style={{ marginVertical: 3 }} />
+          )}
           <Text
             style={[styles.metricLabel, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.15}

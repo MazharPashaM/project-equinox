@@ -1,6 +1,6 @@
 import { trackTrialAction } from './utils/trialTelemetry';
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, ActivityIndicator, StatusBar, AppState } from 'react-native';
+import { StatusBar, AppState, Appearance } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -13,7 +13,8 @@ import {
   Manrope_700Bold,
   Manrope_800ExtraBold,
 } from '@expo-google-fonts/manrope';
-import { ThemeProvider, useTheme } from './theme';
+import { ThemeProvider, useTheme, DARK_COLORS, LIGHT_COLORS } from './theme';
+import { AppStartupSkeleton } from './components/Skeleton';
 import {
   SENSITIVE_STORAGE_KEYS,
   getSensitiveItem,
@@ -77,18 +78,7 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
   }, [isDark, COLORS]);
 
   if (!isThemeLoaded) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: COLORS.backgroundPrimary,
-          justifyContent: 'center',
-          alignItems: 'center',
-        }}
-      >
-        <ActivityIndicator size="small" color={COLORS.primaryAccent} />
-      </View>
-    );
+    return <AppStartupSkeleton colorsOverride={COLORS} />;
   }
 
   return (
@@ -176,18 +166,9 @@ export default function App() {
   }, []);
 
   if ((!fontsLoaded && !fontError) || isFirstLaunch === null) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: '#071039',
-          justifyContent: 'center',
-          alignItems: 'center',
-        }}
-      >
-        <ActivityIndicator size="small" color="#19CFF0" />
-      </View>
-    );
+    const startupColors =
+      Appearance.getColorScheme() === 'light' ? LIGHT_COLORS : DARK_COLORS;
+    return <AppStartupSkeleton colorsOverride={startupColors} />;
   }
 
   return (
