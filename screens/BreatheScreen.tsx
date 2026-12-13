@@ -93,8 +93,8 @@ export default function BreatheScreen({ navigation }: any) {
       screenEntrance.setValue(0);
       Animated.spring(screenEntrance, {
         toValue: 1,
-        friction: 9.5,
-        tension: 52,
+        friction: 10,
+        tension: 38,
         useNativeDriver: true,
       }).start();
     }, [reduceMotion, screenEntrance, selectedSeconds])
@@ -129,7 +129,7 @@ export default function BreatheScreen({ navigation }: any) {
       instructionFade.setValue(0.35);
       Animated.timing(instructionFade, {
         toValue: 1,
-        duration: 280,
+        duration: 420,
         useNativeDriver: true,
       }).start();
     }

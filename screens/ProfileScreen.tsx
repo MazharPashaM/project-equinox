@@ -344,16 +344,16 @@ export default function ProfileScreen({ navigation }: any) {
         Animated.parallel([
           Animated.timing(animBg, {
             toValue: 0,
-            duration: 240,
+            duration: 440,
             easing: MOTION_EASING.standardOut,
             useNativeDriver: true,
           }),
           Animated.stagger(
-            38,
+            65,
             sectionAnims.map((a) =>
               Animated.timing(a, {
                 toValue: 1,
-                duration: 240,
+                duration: 440,
                 easing: MOTION_EASING.standardOut,
                 useNativeDriver: true,
               })

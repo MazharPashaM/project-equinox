@@ -88,7 +88,7 @@ export default function EntryDetailModal({
   useEffect(() => {
     if (!record) {
       setIsEditing(false);
-      const timer = setTimeout(() => setCachedRecord(null), 230);
+      const timer = setTimeout(() => setCachedRecord(null), 350);
       return () => clearTimeout(timer);
     }
 

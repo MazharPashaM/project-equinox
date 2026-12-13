@@ -3,16 +3,16 @@ import { AccessibilityInfo, Easing } from 'react-native';
 import { Easing as ReanimatedEasing } from 'react-native-reanimated';
 
 export const MOTION_DURATION = {
-  instant: 110,
-  fast: 180,
-  normal: 280,
-  calm: 420,
-  deliberate: 580,
+  instant: 180,
+  fast: 300,
+  normal: 440,
+  calm: 680,
+  deliberate: 920,
 } as const;
 
 export const MOTION_STAGGER = {
-  tight: 35,
-  relaxed: 60,
+  tight: 55,
+  relaxed: 85,
 } as const;
 
 export const MOTION_EASING = {
@@ -27,9 +27,9 @@ export const REANIMATED_EASING = {
 } as const;
 
 export const MOTION_SPRING = {
-  tactile: { damping: 18, stiffness: 280 },
-  organic: { damping: 14, stiffness: 160 },
-  snappy: { damping: 20, stiffness: 320 },
+  tactile: { damping: 18, stiffness: 180 },
+  organic: { damping: 16, stiffness: 115 },
+  snappy: { damping: 20, stiffness: 200 },
 } as const;
 
 export function useReducedMotion(): boolean {

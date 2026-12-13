@@ -65,20 +65,20 @@ export default function AnimatedSplashScreen({
           Animated.parallel([
             Animated.spring(logoScale, {
               toValue: 1,
-              friction: 6.5,
-              tension: 75,
+              friction: 8,
+              tension: 55,
               useNativeDriver: true,
             }),
             Animated.parallel([
               Animated.timing(haloScale, {
                 toValue: 1.55,
-                duration: 680,
+                duration: 950,
                 easing: Easing.out(Easing.cubic),
                 useNativeDriver: true,
               }),
               Animated.timing(haloOpacity, {
                 toValue: 0,
-                duration: 680,
+                duration: 950,
                 easing: Easing.out(Easing.quad),
                 useNativeDriver: true,
               }),
@@ -136,13 +136,13 @@ export default function AnimatedSplashScreen({
       Animated.parallel([
         Animated.timing(containerOpacity, {
           toValue: 0,
-          duration: 300,
+          duration: 460,
           easing: Easing.inOut(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(containerScale, {
           toValue: 1.04,
-          duration: 300,
+          duration: 460,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),

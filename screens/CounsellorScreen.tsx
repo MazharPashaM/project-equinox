@@ -87,11 +87,11 @@ export default function CounsellorScreen({ navigation }: any) {
       screenSlideAnim.setValue(0);
       [animHeader, animCard1, animCard2, animCard3].forEach((a) => a.setValue(0));
 
-      Animated.stagger(55, [
-        Animated.timing(animHeader, { toValue: 1, duration: 240, useNativeDriver: true }),
-        Animated.timing(animCard1, { toValue: 1, duration: 260, useNativeDriver: true }),
-        Animated.timing(animCard2, { toValue: 1, duration: 260, useNativeDriver: true }),
-        Animated.timing(animCard3, { toValue: 1, duration: 260, useNativeDriver: true }),
+      Animated.stagger(80, [
+        Animated.timing(animHeader, { toValue: 1, duration: 420, useNativeDriver: true }),
+        Animated.timing(animCard1, { toValue: 1, duration: 460, useNativeDriver: true }),
+        Animated.timing(animCard2, { toValue: 1, duration: 460, useNativeDriver: true }),
+        Animated.timing(animCard3, { toValue: 1, duration: 460, useNativeDriver: true }),
       ]).start();
 
       return () => {

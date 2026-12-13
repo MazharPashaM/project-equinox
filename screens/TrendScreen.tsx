@@ -410,16 +410,16 @@ export default function TrendScreen() {
         Animated.parallel([
           Animated.timing(slideAnim, {
             toValue: 0,
-            duration: 240,
+            duration: 440,
             easing: Easing.bezier(0.22, 1, 0.36, 1),
             useNativeDriver: true,
           }),
           Animated.stagger(
-            38,
+            70,
             entranceAnims.map((a) =>
               Animated.timing(a, {
                 toValue: 1,
-                duration: 240,
+                duration: 440,
                 easing: Easing.bezier(0.22, 1, 0.36, 1),
                 useNativeDriver: true,
               })
@@ -470,14 +470,14 @@ export default function TrendScreen() {
     datasetShiftAnim.stopAnimation();
     Animated.sequence([
       Animated.timing(datasetShiftAnim, {
-        toValue: 0.2,
-        duration: 180,
+        toValue: 0.25,
+        duration: 260,
         easing: Easing.inOut(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(datasetShiftAnim, {
         toValue: 1,
-        duration: 440,
+        duration: 560,
         easing: Easing.bezier(0.22, 1, 0.36, 1),
         useNativeDriver: true,
       }),

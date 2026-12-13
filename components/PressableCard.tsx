@@ -53,14 +53,14 @@ export default function PressableCard({
     else if (haptic === 'light') triggerImpactHaptic('light');
 
     if (reduceMotion) return;
-    scale.value = withSpring(scaleTo, { damping: 16, stiffness: 260 });
-    sheen.value = withTiming(1, { duration: 100 });
+    scale.value = withSpring(scaleTo, { damping: 18, stiffness: 180 });
+    sheen.value = withTiming(1, { duration: 160 });
   };
 
   const handlePressOut = () => {
     if (reduceMotion || disabled) return;
-    scale.value = withSpring(1, { damping: 14, stiffness: 210 });
-    sheen.value = withTiming(0, { duration: 200 });
+    scale.value = withSpring(1, { damping: 16, stiffness: 145 });
+    sheen.value = withTiming(0, { duration: 300 });
   };
 
   const cardAnimStyle = useAnimatedStyle(() => ({

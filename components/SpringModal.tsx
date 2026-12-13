@@ -56,8 +56,8 @@ export default function SpringModal({
       anim.setValue(0);
       Animated.spring(anim, {
         toValue: 1,
-        friction: 9.5,
-        tension: 58,
+        friction: 10,
+        tension: 42,
         useNativeDriver: true,
       }).start();
     } else if (rendered) {
@@ -68,7 +68,7 @@ export default function SpringModal({
       }
       Animated.timing(anim, {
         toValue: 0,
-        duration: 200,
+        duration: 320,
         easing: Easing.bezier(0.22, 1, 0.36, 1),
         useNativeDriver: true,
       }).start(({ finished }) => {

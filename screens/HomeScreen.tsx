@@ -380,24 +380,24 @@ export default function HomeScreen({ navigation }: any) {
       Animated.parallel([
         Animated.timing(slideAnim, {
           toValue: 0,
-          duration: 240,
+          duration: 440,
           easing: MOTION_EASING.standardOut,
           useNativeDriver: true,
         }),
-        Animated.stagger(34, [
-          Animated.timing(animHeader, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
-          Animated.timing(animCalendar, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
-          Animated.timing(animQuote, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
-          Animated.timing(animCheckIn, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
-          Animated.timing(animProgress, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
-          Animated.timing(animFeatures, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+        Animated.stagger(65, [
+          Animated.timing(animHeader, { toValue: 1, duration: 420, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+          Animated.timing(animCalendar, { toValue: 1, duration: 420, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+          Animated.timing(animQuote, { toValue: 1, duration: 420, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+          Animated.timing(animCheckIn, { toValue: 1, duration: 420, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+          Animated.timing(animProgress, { toValue: 1, duration: 420, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+          Animated.timing(animFeatures, { toValue: 1, duration: 420, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
         ]),
         Animated.sequence([
-          Animated.delay(90),
+          Animated.delay(140),
           Animated.spring(todayCapsuleScale, {
             toValue: 1,
-            friction: 7,
-            tension: 120,
+            friction: 8,
+            tension: 75,
             useNativeDriver: true,
           }),
         ]),

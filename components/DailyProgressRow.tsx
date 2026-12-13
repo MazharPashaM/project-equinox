@@ -48,7 +48,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
     }
     Animated.timing(progressAnim, {
       toValue: targetProgress,
-      duration: 540,
+      duration: 820,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();

@@ -214,7 +214,7 @@ export default function CustomTabBar({ state, navigation }: any) {
         fabAnim.stopAnimation();
         Animated.timing(fabAnim, {
           toValue: 1,
-          duration: 190,
+          duration: 300,
           easing: Easing.bezier(0.22, 1, 0.36, 1),
           useNativeDriver: true,
         }).start();
@@ -232,7 +232,7 @@ export default function CustomTabBar({ state, navigation }: any) {
       fabAnim.stopAnimation();
       Animated.timing(fabAnim, {
         toValue: 0,
-        duration: 150,
+        duration: 250,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }).start(({ finished }) => {
