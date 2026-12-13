@@ -178,6 +178,7 @@ export default function CounsellorScreen({ navigation }: any) {
       <AmbientBackground />
 
       <Animated.View
+        needsOffscreenAlphaCompositing
         style={[styles.header, { paddingTop: topPadding }, getSlideStyle(animHeader, 8)]}
       >
         <TouchableOpacity
@@ -208,7 +209,7 @@ export default function CounsellorScreen({ navigation }: any) {
         showsVerticalScrollIndicator={false}
         style={{ flex: 1, transform: [{ translateX: screenSlideAnim }] }}
       >
-        <Animated.View style={[styles.section, getSlideStyle(animCard1)]}>
+        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animCard1)]}>
           <Text
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}
@@ -314,7 +315,7 @@ export default function CounsellorScreen({ navigation }: any) {
           </View>
         </Animated.View>
 
-        <Animated.View style={[styles.section, getSlideStyle(animCard2)]}>
+        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animCard2)]}>
           <Text
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}
@@ -407,7 +408,7 @@ export default function CounsellorScreen({ navigation }: any) {
           ))}
         </Animated.View>
 
-        <Animated.View style={[styles.section, getSlideStyle(animCard3)]}>
+        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animCard3)]}>
           <View
             style={[
               styles.infoBox,

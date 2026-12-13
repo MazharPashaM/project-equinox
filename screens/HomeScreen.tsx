@@ -22,6 +22,7 @@ import FirstTimeGuideModal, { FIRST_TIME_GUIDE_KEY } from '../components/FirstTi
 import { SENSITIVE_STORAGE_KEYS, getSensitiveJson } from '../utils/secureStorage';
 import { loadActiveCheckins } from '../utils/demoData';
 import { useResponsiveLayout } from '../utils/responsive';
+import { MOTION_EASING } from '../utils/motion';
 
 const QUOTES = [
   'Peace comes from within. Do not seek it without.',
@@ -369,33 +370,33 @@ export default function HomeScreen({ navigation }: any) {
         return;
       }
 
-      const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
+      const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
       slideAnim.setValue(startX);
-      todayCapsuleScale.setValue(0.88);
+      todayCapsuleScale.setValue(0.92);
       [animHeader, animCalendar, animQuote, animCheckIn, animProgress, animFeatures].forEach(
         (a) => a.setValue(0)
       );
 
       Animated.parallel([
-        Animated.spring(slideAnim, {
+        Animated.timing(slideAnim, {
           toValue: 0,
-          friction: 8.5,
-          tension: 70,
+          duration: 240,
+          easing: MOTION_EASING.standardOut,
           useNativeDriver: true,
         }),
-        Animated.stagger(42, [
-          Animated.spring(animHeader, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
-          Animated.spring(animCalendar, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
-          Animated.spring(animQuote, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
-          Animated.spring(animCheckIn, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
-          Animated.spring(animProgress, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
-          Animated.spring(animFeatures, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+        Animated.stagger(34, [
+          Animated.timing(animHeader, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+          Animated.timing(animCalendar, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+          Animated.timing(animQuote, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+          Animated.timing(animCheckIn, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+          Animated.timing(animProgress, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+          Animated.timing(animFeatures, { toValue: 1, duration: 220, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
         ]),
         Animated.sequence([
-          Animated.delay(140),
+          Animated.delay(90),
           Animated.spring(todayCapsuleScale, {
             toValue: 1,
-            friction: 5.5,
+            friction: 7,
             tension: 120,
             useNativeDriver: true,
           }),
@@ -494,7 +495,7 @@ export default function HomeScreen({ navigation }: any) {
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <Animated.View style={[styles.topHeader, getEntranceStyle(animHeader, 8)]}>
+          <Animated.View needsOffscreenAlphaCompositing style={[styles.topHeader, getEntranceStyle(animHeader, 8)]}>
             <View style={[styles.logoShadowWrap, !isDark && styles.logoShadowLight]}>
               <Image
                 source={require('../assets/Equinox Logo.png')}
@@ -527,7 +528,7 @@ export default function HomeScreen({ navigation }: any) {
             </TouchableOpacity>
           </Animated.View>
 
-          <Animated.View style={[styles.calendarSection, getEntranceStyle(animCalendar, 10)]}>
+          <Animated.View needsOffscreenAlphaCompositing style={[styles.calendarSection, getEntranceStyle(animCalendar, 10)]}>
             <View style={styles.dateHeaderCenter}>
               <Text
                 style={[styles.todayText, { color: COLORS.textPrimary }]}
@@ -601,7 +602,7 @@ export default function HomeScreen({ navigation }: any) {
             </View>
           </Animated.View>
 
-          <Animated.View style={[styles.sectionGap, getEntranceStyle(animQuote, 12)]}>
+          <Animated.View needsOffscreenAlphaCompositing style={[styles.sectionGap, getEntranceStyle(animQuote, 12)]}>
             <LinearGradient
               colors={
                 isDark
@@ -642,12 +643,12 @@ export default function HomeScreen({ navigation }: any) {
             </LinearGradient>
           </Animated.View>
 
-          <Animated.View style={getEntranceStyle(animProgress, 12)}>
+          <Animated.View needsOffscreenAlphaCompositing style={getEntranceStyle(animProgress, 12)}>
             <DailyProgressRow data={progressData} />
           </Animated.View>
 
           {progressData.isLoaded && !progressData.moodCompletedToday && (
-            <Animated.View style={[styles.sectionGap, getEntranceStyle(animCheckIn, 12)]}>
+            <Animated.View needsOffscreenAlphaCompositing style={[styles.sectionGap, getEntranceStyle(animCheckIn, 12)]}>
               <PressableCard
                 onPress={() => navigation.navigate('CheckIn')}
                 reduceMotion={reduceMotion}
@@ -707,7 +708,7 @@ export default function HomeScreen({ navigation }: any) {
             </Animated.View>
           )}
 
-          <Animated.View style={[styles.featureGrid, getEntranceStyle(animFeatures, 12)]}>
+          <Animated.View needsOffscreenAlphaCompositing style={[styles.featureGrid, getEntranceStyle(animFeatures, 12)]}>
             <PressableCard
               onPress={() => navigation.navigate('Trend')}
               reduceMotion={reduceMotion}

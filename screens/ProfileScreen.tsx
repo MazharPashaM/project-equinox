@@ -60,6 +60,7 @@ import {
 } from '../utils/supportConfig';
 import { useResponsiveLayout } from '../utils/responsive';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
+import { MOTION_EASING } from '../utils/motion';
 
 interface DayEntryGroup {
   dateKey: string;
@@ -336,24 +337,24 @@ export default function ProfileScreen({ navigation }: any) {
         animBg.setValue(0);
         sectionAnims.forEach((a) => a.setValue(1));
       } else {
-        const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
+        const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
         sectionAnims.forEach((a) => a.setValue(0));
         animBg.setValue(startX);
 
         Animated.parallel([
-          Animated.spring(animBg, {
+          Animated.timing(animBg, {
             toValue: 0,
-            friction: 9.5,
-            tension: 48,
+            duration: 240,
+            easing: MOTION_EASING.standardOut,
             useNativeDriver: true,
           }),
           Animated.stagger(
-            65,
+            38,
             sectionAnims.map((a) =>
-              Animated.spring(a, {
+              Animated.timing(a, {
                 toValue: 1,
-                friction: 9.5,
-                tension: 52,
+                duration: 240,
+                easing: MOTION_EASING.standardOut,
                 useNativeDriver: true,
               })
             )
@@ -700,7 +701,7 @@ export default function ProfileScreen({ navigation }: any) {
         showsVerticalScrollIndicator={false}
         style={{ transform: [{ translateX: animBg }] }}
       >
-        <Animated.View style={[styles.headerContainer, getSlideStyle(animHeader)]}>
+        <Animated.View needsOffscreenAlphaCompositing style={[styles.headerContainer, getSlideStyle(animHeader)]}>
           <View style={styles.headerTextCol}>
             <Text
               style={[styles.title, { color: COLORS.textPrimary }]}
@@ -734,6 +735,7 @@ export default function ProfileScreen({ navigation }: any) {
         </Animated.View>
 
         <Animated.View
+          needsOffscreenAlphaCompositing
           style={[
             styles.idCard,
             CARD_SHADOW,
@@ -786,7 +788,7 @@ export default function ProfileScreen({ navigation }: any) {
           </TouchableOpacity>
         </Animated.View>
 
-        <Animated.View style={[styles.section, getSlideStyle(animStats)]}>
+        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animStats)]}>
           <View
             style={[
               styles.statsRow,
@@ -842,7 +844,7 @@ export default function ProfileScreen({ navigation }: any) {
           </View>
         </Animated.View>
 
-        <Animated.View style={[styles.section, getSlideStyle(animToolkit)]}>
+        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animToolkit)]}>
           <Text
             style={[styles.sectionTitle, { color: COLORS.textPrimary }]}
             maxFontSizeMultiplier={1.25}
@@ -953,7 +955,7 @@ export default function ProfileScreen({ navigation }: any) {
           </TactilePress>
         </Animated.View>
 
-        <Animated.View style={[styles.section, getSlideStyle(animSettings)]}>
+        <Animated.View needsOffscreenAlphaCompositing style={[styles.section, getSlideStyle(animSettings)]}>
           <Text
             style={[styles.sectionTitle, { color: COLORS.textPrimary }]}
             maxFontSizeMultiplier={1.25}

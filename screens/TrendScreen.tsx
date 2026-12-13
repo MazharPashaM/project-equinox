@@ -403,23 +403,23 @@ export default function TrendScreen() {
         slideAnim.setValue(0);
         entranceAnims.forEach((a) => a.setValue(1));
       } else {
-        const startX = globalNavDirection === 'right' ? width * 0.05 : -width * 0.05;
+        const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
         slideAnim.setValue(startX);
         entranceAnims.forEach((a) => a.setValue(0));
 
         Animated.parallel([
           Animated.timing(slideAnim, {
             toValue: 0,
-            duration: 360,
+            duration: 240,
             easing: Easing.bezier(0.22, 1, 0.36, 1),
             useNativeDriver: true,
           }),
           Animated.stagger(
-            75,
+            38,
             entranceAnims.map((a) =>
               Animated.timing(a, {
                 toValue: 1,
-                duration: 360,
+                duration: 240,
                 easing: Easing.bezier(0.22, 1, 0.36, 1),
                 useNativeDriver: true,
               })
@@ -734,6 +734,7 @@ export default function TrendScreen() {
 
           {/* Compact Overview Strip */}
           <Animated.View
+            needsOffscreenAlphaCompositing
             style={[
               getEntranceStyle(animOverview, 12),
               styles.overviewCard,
@@ -784,6 +785,7 @@ export default function TrendScreen() {
 
           {/* Working AI Summary Card */}
           <Animated.View
+            needsOffscreenAlphaCompositing
             style={[
               getEntranceStyle(animAi, 12),
               styles.card,
@@ -838,7 +840,7 @@ export default function TrendScreen() {
           </Animated.View>
 
           {/* Period Pills + Mood Over Time + Distribution */}
-          <Animated.View style={getEntranceStyle(animChart, 12)}>
+          <Animated.View needsOffscreenAlphaCompositing style={getEntranceStyle(animChart, 12)}>
             <View style={styles.periodRow}>
               {ANALYTICS_PERIODS.map((p) => {
                 const active = analyticsPeriod === p.key;
@@ -986,7 +988,7 @@ export default function TrendScreen() {
           </Animated.View>
 
           {/* Records Section */}
-          <Animated.View style={getEntranceStyle(animRecords, 12)}>
+          <Animated.View needsOffscreenAlphaCompositing style={getEntranceStyle(animRecords, 12)}>
             <Text style={[styles.sectionTitle, { color: COLORS.textPrimary }]}>
               Your Records
             </Text>
