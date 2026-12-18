@@ -12,6 +12,7 @@ import {
   LayoutChangeEvent,
   AccessibilityInfo,
   useWindowDimensions,
+  Platform,
 } from 'react-native';
 import Reanimated, {
   useSharedValue,
@@ -119,9 +120,6 @@ export default function CustomTabBar({ state, navigation }: any) {
   const [photoDesc, setPhotoDesc] = useState('');
   const [pillWidth, setPillWidth] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [fabCoords, setFabCoords] = useState<{ x: number; y: number } | null>(null);
-  const fabAnchorRef = useRef<React.ComponentRef<typeof View>>(null);
-  const modalRootRef = useRef<React.ComponentRef<typeof View>>(null);
 
   // UI-thread Reanimated values for silky 60/120fps tab indicator
   const activeIndex = useSharedValue(state.index);
@@ -209,16 +207,6 @@ export default function CustomTabBar({ state, navigation }: any) {
       transform: [{ scaleX }, { scaleY }],
     };
   });
-
-  const syncFabOverlayPosition = () => {
-    modalRootRef.current?.measureInWindow((rx: number, ry: number) => {
-      fabAnchorRef.current?.measureInWindow((fx: number, fy: number) => {
-        if (fx > 0 || fy > 0) {
-          setFabCoords({ x: fx - rx, y: fy - ry });
-        }
-      });
-    });
-  };
 
   const toggleMenu = () => {
     if (isMenuOpen) {
@@ -341,16 +329,10 @@ export default function CustomTabBar({ state, navigation }: any) {
       <Modal
         visible={modalVisible}
         transparent
-        statusBarTranslucent
         animationType="none"
         onRequestClose={() => closeMenu()}
       >
-        <View
-          ref={modalRootRef}
-          collapsable={false}
-          onLayout={syncFabOverlayPosition}
-          style={styles.modalRoot}
-        >
+        <View style={styles.modalRoot}>
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
@@ -496,7 +478,7 @@ export default function CustomTabBar({ state, navigation }: any) {
             </View>
           </Animated.View>
 
-          {/* Crisp interactive close FAB aligned pixel-for-pixel above backdrop */}
+          {/* Crisp interactive close FAB aligned at + button position */}
           <TouchableOpacity
             onPress={() => {
               triggerImpactHaptic('light');
@@ -505,14 +487,14 @@ export default function CustomTabBar({ state, navigation }: any) {
             activeOpacity={0.88}
             style={[
               styles.fabShadow,
-              fabCoords
-                ? { position: 'absolute', left: fabCoords.x, top: fabCoords.y }
-                : {
-                    position: 'absolute',
-                    right: PADDING_HORIZONTAL,
-                    bottom: bottomOffset + (PILL_HEIGHT - FAB_SIZE) / 2,
-                  },
               {
+                position: 'absolute',
+                right: PADDING_HORIZONTAL,
+                bottom:
+                  (Platform.OS === 'android'
+                    ? bottomOffset - insets.bottom
+                    : bottomOffset) +
+                  (PILL_HEIGHT - FAB_SIZE) / 2,
                 shadowColor: COLORS.cardShadowColor,
                 shadowOpacity: 0.22,
               },
@@ -669,50 +651,48 @@ export default function CustomTabBar({ state, navigation }: any) {
           })}
         </Animated.View>
 
-        <View ref={fabAnchorRef} collapsable={false}>
-          <TouchableOpacity
-            onPress={() => {
-              triggerImpactHaptic('light');
-              toggleMenu();
-            }}
-            activeOpacity={0.88}
+        <TouchableOpacity
+          onPress={() => {
+            triggerImpactHaptic('light');
+            toggleMenu();
+          }}
+          activeOpacity={0.88}
+          style={[
+            styles.fabShadow,
+            {
+              opacity: modalVisible ? 0 : 1,
+              shadowColor: isMenuOpen ? COLORS.cardShadowColor : COLORS.fabShadowColor,
+              shadowOpacity: isMenuOpen ? 0.16 : isDark ? 0.34 : 0.36,
+            },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={isMenuOpen ? 'Close quick log menu' : 'Open quick log menu'}
+          accessibilityState={{ expanded: isMenuOpen }}
+        >
+          <LinearGradient
+            colors={
+              isMenuOpen
+                ? ([COLORS.surfaceCard, COLORS.surfaceElevated] as const)
+                : COLORS.fabGradient
+            }
+            start={{ x: 0.15, y: 0 }}
+            end={{ x: 0.85, y: 1 }}
             style={[
-              styles.fabShadow,
+              styles.fabButton,
               {
-                opacity: modalVisible ? 0 : 1,
-                shadowColor: isMenuOpen ? COLORS.cardShadowColor : COLORS.fabShadowColor,
-                shadowOpacity: isMenuOpen ? 0.16 : isDark ? 0.34 : 0.36,
+                borderColor: isMenuOpen ? COLORS.border : 'rgba(255, 255, 255, 0.32)',
               },
             ]}
-            accessibilityRole="button"
-            accessibilityLabel={isMenuOpen ? 'Close quick log menu' : 'Open quick log menu'}
-            accessibilityState={{ expanded: isMenuOpen }}
           >
-            <LinearGradient
-              colors={
-                isMenuOpen
-                  ? ([COLORS.surfaceCard, COLORS.surfaceElevated] as const)
-                  : COLORS.fabGradient
-              }
-              start={{ x: 0.15, y: 0 }}
-              end={{ x: 0.85, y: 1 }}
-              style={[
-                styles.fabButton,
-                {
-                  borderColor: isMenuOpen ? COLORS.border : 'rgba(255, 255, 255, 0.32)',
-                },
-              ]}
-            >
-              <Animated.View style={{ transform: [{ rotate: fabRotate }] }}>
-                <Feather
-                  name="plus"
-                  size={26}
-                  color={isMenuOpen ? COLORS.textPrimary : COLORS.fabIconColor}
-                />
-              </Animated.View>
-            </LinearGradient>
-          </TouchableOpacity>
-        </View>
+            <Animated.View style={{ transform: [{ rotate: fabRotate }] }}>
+              <Feather
+                name="plus"
+                size={26}
+                color={isMenuOpen ? COLORS.textPrimary : COLORS.fabIconColor}
+              />
+            </Animated.View>
+          </LinearGradient>
+        </TouchableOpacity>
       </View>
     </View>
   );
