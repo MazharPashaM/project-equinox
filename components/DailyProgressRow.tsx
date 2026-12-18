@@ -16,7 +16,7 @@ import { RADIUS, SPACING, useTheme } from '../theme';
 import { SkeletonBox } from './Skeleton';
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
-const TRACK_HEIGHT = 10;
+const TRACK_HEIGHT = 12;
 const SVG_PAD_Y = 6;
 const SVG_HEIGHT = TRACK_HEIGHT + SVG_PAD_Y * 2;
 
@@ -89,32 +89,41 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
     return () => cancelAnimation(wavePhase);
   }, [isFocused, reduceMotion, targetProgress, wavePhase]);
 
-  const buildWavePath = (fillX: number, phase: number, isReduced: boolean) => {
+  const buildWavePath = (
+    fillX: number,
+    phase: number,
+    isReduced: boolean,
+    ampBoost = 1
+  ) => {
     'worklet';
     if (fillX <= 1) return 'M 0 0 L 0 0 Z';
 
     const topY = SVG_PAD_Y;
     const bottomY = SVG_PAD_Y + TRACK_HEIGHT;
     const midY = SVG_PAD_Y + TRACK_HEIGHT / 2;
-    const waveAmp = isReduced ? 0 : 0.75;
-    const edgeAmp = isReduced ? 0 : 2.2;
+    const waveAmp = isReduced ? 0 : 1.65 * ampBoost;
+    const baseTopY = isReduced ? topY : topY + waveAmp;
+    const edgeAmp = isReduced ? 0 : 3.6 * ampBoost;
 
-    // Smooth Bezier top surface wave
-    const q1x = fillX * 0.25;
-    const q2x = fillX * 0.5;
-    const q3x = fillX * 0.75;
-    const y1 = topY + Math.sin(phase + 0.8) * waveAmp;
-    const y2 = topY + Math.sin(phase + 2.2) * waveAmp;
-    const y3 = topY + Math.sin(phase + 3.6) * waveAmp;
+    // Observable smooth Bezier surface wave kept inside the clip bounds
+    const q1x = fillX * 0.2;
+    const q2x = fillX * 0.45;
+    const q3x = fillX * 0.7;
+    const q4x = fillX * 0.88;
+    const y1 = baseTopY + Math.sin(phase + 0.6) * waveAmp;
+    const y2 = baseTopY + Math.sin(phase + 2.2) * waveAmp;
+    const y3 = baseTopY + Math.sin(phase + 3.8) * waveAmp;
+    const y4 = baseTopY + Math.sin(phase + 5.1) * waveAmp;
 
-    let d = `M 0 ${topY}`;
+    let d = `M 0 ${baseTopY.toFixed(2)}`;
     d += ` Q ${q1x.toFixed(2)} ${y1.toFixed(2)} ${q2x.toFixed(2)} ${y2.toFixed(2)}`;
-    d += ` Q ${q3x.toFixed(2)} ${y3.toFixed(2)} ${fillX.toFixed(2)} ${topY}`;
+    d += ` Q ${q3x.toFixed(2)} ${y3.toFixed(2)} ${q4x.toFixed(2)} ${y4.toFixed(2)}`;
+    d += ` L ${fillX.toFixed(2)} ${baseTopY.toFixed(2)}`;
 
-    // Smooth rounded liquid-wave leading edge
+    // Prominent rounded liquid-wave leading edge
     const crest1X = Math.max(0, fillX + Math.sin(phase) * edgeAmp);
-    const crest2X = Math.max(0, fillX - Math.sin(phase + 1.35) * edgeAmp);
-    const bottomEdgeX = Math.max(0, fillX + Math.sin(phase + 2.4) * (edgeAmp * 0.6));
+    const crest2X = Math.max(0, fillX - Math.sin(phase + 1.45) * edgeAmp);
+    const bottomEdgeX = Math.max(0, fillX + Math.sin(phase + 2.5) * (edgeAmp * 0.65));
 
     d += ` Q ${crest1X.toFixed(2)} ${(topY + TRACK_HEIGHT * 0.25).toFixed(2)} ${fillX.toFixed(2)} ${midY.toFixed(2)}`;
     d += ` Q ${crest2X.toFixed(2)} ${(topY + TRACK_HEIGHT * 0.75).toFixed(2)} ${bottomEdgeX.toFixed(2)} ${bottomY}`;
@@ -125,7 +134,14 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
   const waveAnimatedProps = useAnimatedProps(() => {
     const fillX = trackWidth * progressSV.value;
     return {
-      d: buildWavePath(fillX, wavePhase.value, reduceMotion),
+      d: buildWavePath(fillX, wavePhase.value, reduceMotion, 1),
+    };
+  });
+
+  const secondaryWaveProps = useAnimatedProps(() => {
+    const fillX = trackWidth * progressSV.value;
+    return {
+      d: buildWavePath(fillX, wavePhase.value + 2.1, reduceMotion, 1.15),
     };
   });
 
@@ -364,6 +380,12 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
                 strokeWidth={5}
                 strokeOpacity={0.22}
                 strokeLinejoin="round"
+              />
+              {/* Secondary translucent wave crest */}
+              <AnimatedPath
+                animatedProps={secondaryWaveProps}
+                fill={activeColor}
+                fillOpacity={0.42}
               />
               {/* Crisp wavy liquid fill */}
               <AnimatedPath
