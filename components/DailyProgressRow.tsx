@@ -14,6 +14,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { RADIUS, SPACING, useTheme } from '../theme';
 import { SkeletonBox } from './Skeleton';
+import AnimatedCountUp from './AnimatedCountUp';
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 const TRACK_HEIGHT = 12;
@@ -297,13 +298,12 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
             style={styles.metricIcon}
           />
           {data.isLoaded ? (
-            <Text
+            <AnimatedCountUp
+              value={data.breathingSessionsToday}
               style={[styles.metricValue, { color: COLORS.textPrimary }]}
-              numberOfLines={1}
+              reduceMotion={reduceMotion}
               maxFontSizeMultiplier={1.2}
-            >
-              {breathingCountText}
-            </Text>
+            />
           ) : (
             <SkeletonBox width={28} height={20} style={{ marginVertical: 3 }} />
           )}
@@ -332,13 +332,13 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
             style={styles.metricIcon}
           />
           {data.isLoaded ? (
-            <Text
+            <AnimatedCountUp
+              value={data.streakDays}
+              suffix={data.streakDays === 1 ? ' Day' : ' Days'}
               style={[styles.metricValue, { color: COLORS.textPrimary }]}
-              numberOfLines={1}
+              reduceMotion={reduceMotion}
               maxFontSizeMultiplier={1.2}
-            >
-              {streakText}
-            </Text>
+            />
           ) : (
             <SkeletonBox width={54} height={20} style={{ marginVertical: 3 }} />
           )}

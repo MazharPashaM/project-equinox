@@ -87,6 +87,9 @@ export default function BreatheScreen({ navigation }: any) {
   const circleScale = useSharedValue(1);
 
   const screenEntrance = useRef(new Animated.Value(1)).current;
+  const setupHeaderAnim = useRef(new Animated.Value(1)).current;
+  const setupCardAnim = useRef(new Animated.Value(1)).current;
+  const setupCtaAnim = useRef(new Animated.Value(1)).current;
   const instructionFade = useRef(new Animated.Value(1)).current;
   const completionOpacity = useRef(new Animated.Value(0)).current;
   const completionTitleAnim = useRef(new Animated.Value(0)).current;
@@ -112,17 +115,30 @@ export default function BreatheScreen({ navigation }: any) {
 
       if (reduceMotion) {
         screenEntrance.setValue(1);
+        setupHeaderAnim.setValue(1);
+        setupCardAnim.setValue(1);
+        setupCtaAnim.setValue(1);
         return;
       }
 
       screenEntrance.setValue(0);
-      Animated.spring(screenEntrance, {
-        toValue: 1,
-        friction: 10,
-        tension: 38,
-        useNativeDriver: true,
-      }).start();
-    }, [reduceMotion, screenEntrance, selectedSeconds])
+      setupHeaderAnim.setValue(0);
+      setupCardAnim.setValue(0);
+      setupCtaAnim.setValue(0);
+      Animated.parallel([
+        Animated.spring(screenEntrance, {
+          toValue: 1,
+          friction: 9,
+          tension: 50,
+          useNativeDriver: true,
+        }),
+        Animated.stagger(85, [
+          Animated.spring(setupHeaderAnim, { toValue: 1, friction: 8.5, tension: 65, useNativeDriver: true }),
+          Animated.spring(setupCardAnim, { toValue: 1, friction: 8.5, tension: 65, useNativeDriver: true }),
+          Animated.spring(setupCtaAnim, { toValue: 1, friction: 8.5, tension: 65, useNativeDriver: true }),
+        ]),
+      ]).start();
+    }, [reduceMotion, screenEntrance, setupHeaderAnim, setupCardAnim, setupCtaAnim, selectedSeconds])
   );
 
   const elapsed = selectedSeconds - timeLeft;
@@ -423,7 +439,7 @@ export default function BreatheScreen({ navigation }: any) {
       >
         {stage === 'setup' && (
           <>
-            <View style={styles.headerRow}>
+            <Animated.View style={[styles.headerRow, getCompletionAnimStyle(setupHeaderAnim, 14)]}>
               <TouchableOpacity
                 onPress={() => navigation.goBack()}
                 style={[
@@ -440,9 +456,9 @@ export default function BreatheScreen({ navigation }: any) {
                 Box Breathing
               </Text>
               <View style={{ width: 42 }} />
-            </View>
+            </Animated.View>
 
-            <View style={styles.setupCenter}>
+            <Animated.View style={[styles.setupCenter, getCompletionAnimStyle(setupCardAnim, 18)]}>
               <View
                 style={[
                   styles.setupOrbBadge,
@@ -493,21 +509,23 @@ export default function BreatheScreen({ navigation }: any) {
                   );
                 })}
               </View>
-            </View>
+            </Animated.View>
 
-            <TouchableOpacity
-              onPress={handleStartSession}
-              style={[
-                styles.primaryBtn,
-                { backgroundColor: COLORS.accentElectricBlue },
-              ]}
-              activeOpacity={0.88}
-              accessibilityRole="button"
-              accessibilityLabel="Start breathing session"
-            >
-              <Feather name="play" size={18} color="#FFFFFF" />
-              <Text style={styles.primaryBtnText}>Start Breathing</Text>
-            </TouchableOpacity>
+            <Animated.View style={getCompletionAnimStyle(setupCtaAnim, 18)}>
+              <TouchableOpacity
+                onPress={handleStartSession}
+                style={[
+                  styles.primaryBtn,
+                  { backgroundColor: COLORS.accentElectricBlue },
+                ]}
+                activeOpacity={0.88}
+                accessibilityRole="button"
+                accessibilityLabel="Start breathing session"
+              >
+                <Feather name="play" size={18} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>Start Breathing</Text>
+              </TouchableOpacity>
+            </Animated.View>
           </>
         )}
 

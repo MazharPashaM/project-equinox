@@ -92,11 +92,11 @@ export default function CounsellorScreen({ navigation }: any) {
           tension: 65,
           useNativeDriver: true,
         }),
-        Animated.stagger(65, [
-          Animated.timing(animHeader, { toValue: 1, duration: 220, useNativeDriver: true }),
-          Animated.timing(animCard1, { toValue: 1, duration: 240, useNativeDriver: true }),
-          Animated.timing(animCard2, { toValue: 1, duration: 240, useNativeDriver: true }),
-          Animated.timing(animCard3, { toValue: 1, duration: 240, useNativeDriver: true }),
+        Animated.stagger(85, [
+          Animated.spring(animHeader, { toValue: 1, friction: 8.5, tension: 65, useNativeDriver: true }),
+          Animated.spring(animCard1, { toValue: 1, friction: 8.5, tension: 65, useNativeDriver: true }),
+          Animated.spring(animCard2, { toValue: 1, friction: 8.5, tension: 65, useNativeDriver: true }),
+          Animated.spring(animCard3, { toValue: 1, friction: 8.5, tension: 65, useNativeDriver: true }),
         ]),
       ]).start();
 
@@ -162,13 +162,19 @@ export default function CounsellorScreen({ navigation }: any) {
 
   const topPadding = Math.max(insets.top + 12, 24);
   const bottomPadding = Math.max(insets.bottom + 24, 36);
-  const getEntranceStyle = (anim: Animated.Value, distance = 12) => ({
+  const getEntranceStyle = (anim: Animated.Value, distance = 16) => ({
     opacity: anim,
     transform: [
       {
         translateY: anim.interpolate({
           inputRange: [0, 1],
           outputRange: [distance, 0],
+        }),
+      },
+      {
+        scale: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.94, 1],
         }),
       },
     ],

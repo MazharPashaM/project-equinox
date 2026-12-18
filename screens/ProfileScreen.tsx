@@ -20,6 +20,7 @@ import SpringModal from '../components/SpringModal';
 import FirstTimeGuideModal from '../components/FirstTimeGuideModal';
 import TrustedContactsSection from '../components/TrustedContactsSection';
 import AnimatedSwitch from '../components/AnimatedSwitch';
+import AnimatedCountUp from '../components/AnimatedCountUp';
 import {
   saveTrialFeedback,
   trackTrialAction,
@@ -348,12 +349,12 @@ export default function ProfileScreen({ navigation }: any) {
             useNativeDriver: true,
           }),
           Animated.stagger(
-            65,
+            80,
             sectionAnims.map((a) =>
               Animated.spring(a, {
                 toValue: 1,
-                friction: 9.5,
-                tension: 52,
+                friction: 8.5,
+                tension: 65,
                 useNativeDriver: true,
               })
             )
@@ -633,13 +634,19 @@ export default function ProfileScreen({ navigation }: any) {
     outputRange: [1, 0.72, 1],
   });
 
-  const getEntranceStyle = (anim: Animated.Value, distance = 12) => ({
+  const getEntranceStyle = (anim: Animated.Value, distance = 16) => ({
     opacity: anim,
     transform: [
       {
         translateY: anim.interpolate({
           inputRange: [0, 1],
           outputRange: [distance, 0],
+        }),
+      },
+      {
+        scale: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.94, 1],
         }),
       },
     ],
@@ -777,12 +784,12 @@ export default function ProfileScreen({ navigation }: any) {
             accessibilityRole="summary"
           >
             <View style={styles.statCol}>
-              <Text
+              <AnimatedCountUp
+                value={stats.checkins}
                 style={[styles.statNum, { color: COLORS.textPrimary }]}
+                reduceMotion={reduceMotion}
                 maxFontSizeMultiplier={1.2}
-              >
-                {stats.checkins}
-              </Text>
+              />
               <Text
                 style={[styles.statLabel, { color: COLORS.primaryAccent }]}
                 maxFontSizeMultiplier={1.2}
@@ -792,12 +799,12 @@ export default function ProfileScreen({ navigation }: any) {
             </View>
             <View style={[styles.statDivider, { backgroundColor: COLORS.border }]} />
             <View style={styles.statCol}>
-              <Text
+              <AnimatedCountUp
+                value={stats.reflections}
                 style={[styles.statNum, { color: COLORS.textPrimary }]}
+                reduceMotion={reduceMotion}
                 maxFontSizeMultiplier={1.2}
-              >
-                {stats.reflections}
-              </Text>
+              />
               <Text
                 style={[styles.statLabel, { color: COLORS.primaryAccent }]}
                 maxFontSizeMultiplier={1.2}
@@ -807,12 +814,12 @@ export default function ProfileScreen({ navigation }: any) {
             </View>
             <View style={[styles.statDivider, { backgroundColor: COLORS.border }]} />
             <View style={styles.statCol}>
-              <Text
+              <AnimatedCountUp
+                value={stats.positive}
                 style={[styles.statNum, { color: COLORS.textPrimary }]}
+                reduceMotion={reduceMotion}
                 maxFontSizeMultiplier={1.2}
-              >
-                {stats.positive}
-              </Text>
+              />
               <Text
                 style={[styles.statLabel, { color: COLORS.accentAmber }]}
                 maxFontSizeMultiplier={1.2}

@@ -392,13 +392,13 @@ export default function HomeScreen({ navigation }: any) {
           tension: 70,
           useNativeDriver: true,
         }),
-        Animated.stagger(42, [
-          Animated.spring(animHeader, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
-          Animated.spring(animCalendar, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
-          Animated.spring(animQuote, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
-          Animated.spring(animCheckIn, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
-          Animated.spring(animProgress, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
-          Animated.spring(animFeatures, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+        Animated.stagger(78, [
+          Animated.spring(animHeader, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+          Animated.spring(animCalendar, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+          Animated.spring(animQuote, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+          Animated.spring(animProgress, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+          Animated.spring(animCheckIn, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+          Animated.spring(animFeatures, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
         ]),
         Animated.sequence([
           Animated.delay(90),
@@ -462,13 +462,19 @@ export default function HomeScreen({ navigation }: any) {
     outputRange: [1, 0.72, 1],
   });
 
-  const getEntranceStyle = (anim: Animated.Value, distance = 12) => ({
+  const getEntranceStyle = (anim: Animated.Value, distance = 16) => ({
     opacity: anim,
     transform: [
       {
         translateY: anim.interpolate({
           inputRange: [0, 1],
           outputRange: [distance, 0],
+        }),
+      },
+      {
+        scale: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.94, 1],
         }),
       },
     ],

@@ -428,12 +428,12 @@ export default function TrendScreen() {
             useNativeDriver: true,
           }),
           Animated.stagger(
-            75,
+            85,
             entranceAnims.map((a) =>
-              Animated.timing(a, {
+              Animated.spring(a, {
                 toValue: 1,
-                duration: 340,
-                easing: Easing.bezier(0.22, 1, 0.36, 1),
+                friction: 8.5,
+                tension: 65,
                 useNativeDriver: true,
               })
             )
@@ -669,13 +669,19 @@ export default function TrendScreen() {
     ],
   };
 
-  const getEntranceStyle = (anim: Animated.Value, distance = 12) => ({
+  const getEntranceStyle = (anim: Animated.Value, distance = 16) => ({
     opacity: anim,
     transform: [
       {
         translateY: anim.interpolate({
           inputRange: [0, 1],
           outputRange: [distance, 0],
+        }),
+      },
+      {
+        scale: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.94, 1],
         }),
       },
     ],

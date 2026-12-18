@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text, TextStyle, StyleProp } from 'react-native';
-import { MOTION_DURATION } from '../utils/motion';
+import { useIsFocused } from '@react-navigation/native';
 
 interface AnimatedCountUpProps {
   value: number;
@@ -8,6 +8,7 @@ interface AnimatedCountUpProps {
   style?: StyleProp<TextStyle>;
   reduceMotion?: boolean;
   maxFontSizeMultiplier?: number;
+  durationMs?: number;
 }
 
 export default function AnimatedCountUp({
@@ -16,49 +17,46 @@ export default function AnimatedCountUp({
   style,
   reduceMotion = false,
   maxFontSizeMultiplier = 1.25,
+  durationMs = 1250,
 }: AnimatedCountUpProps) {
+  const isFocused = useIsFocused();
   const [displayValue, setDisplayValue] = useState(value);
-  const prevValueRef = useRef(0);
 
   useEffect(() => {
+    if (!isFocused) return;
     if (reduceMotion) {
-      prevValueRef.current = value;
       setDisplayValue(value);
       return;
     }
 
-    const startVal = prevValueRef.current;
-    const endVal = value;
-    if (startVal === endVal) {
-      setDisplayValue(endVal);
+    const endVal = Math.max(0, Math.round(value));
+    if (endVal === 0) {
+      setDisplayValue(0);
       return;
     }
 
+    setDisplayValue(0);
     const startTime = Date.now();
-    const duration = MOTION_DURATION.calm;
     let rafId: number;
 
     const tick = () => {
       const elapsed = Date.now() - startTime;
-      const t = Math.min(1, elapsed / duration);
-      // Cubic ease-out
-      const eased = 1 - Math.pow(1 - t, 3);
-      const current = Math.round(startVal + (endVal - startVal) * eased);
+      const t = Math.min(1, elapsed / durationMs);
+      // Smooth quartic ease-out so final digits decelerate noticeably
+      const eased = 1 - Math.pow(1 - t, 4);
+      const current = Math.round(endVal * eased);
       setDisplayValue(current);
 
       if (t < 1) {
         rafId = requestAnimationFrame(tick);
-      } else {
-        prevValueRef.current = endVal;
       }
     };
 
     rafId = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(rafId);
-      prevValueRef.current = endVal;
     };
-  }, [value, reduceMotion]);
+  }, [isFocused, value, reduceMotion, durationMs]);
 
   return (
     <Text style={style} maxFontSizeMultiplier={maxFontSizeMultiplier}>

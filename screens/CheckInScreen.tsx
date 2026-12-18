@@ -329,12 +329,12 @@ export default function CheckInScreen({ navigation, route }: any) {
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
-        Animated.stagger(35, [
-          Animated.timing(entryBack, { toValue: 1, duration: 260, useNativeDriver: true }),
-          Animated.timing(entryGreeting, { toValue: 1, duration: 260, useNativeDriver: true }),
-          Animated.timing(entryFace, { toValue: 1, duration: 260, useNativeDriver: true }),
-          Animated.timing(entryContent, { toValue: 1, duration: 260, useNativeDriver: true }),
-          Animated.timing(entryBottom, { toValue: 1, duration: 260, useNativeDriver: true }),
+        Animated.stagger(75, [
+          Animated.spring(entryBack, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+          Animated.spring(entryGreeting, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+          Animated.spring(entryFace, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+          Animated.spring(entryContent, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+          Animated.spring(entryBottom, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
         ]),
       ]).start();
 
@@ -712,13 +712,20 @@ export default function CheckInScreen({ navigation, route }: any) {
     }
   };
 
-  const getEntranceStyle = (animation: Animated.Value, translateY = 12) => ({
+  const getEntranceStyle = (animation: Animated.Value, translateY = 16) => ({
     opacity: animation.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
     transform: [
       {
         translateY: animation.interpolate({
           inputRange: [0, 1],
           outputRange: [translateY, 0],
+          extrapolate: 'clamp',
+        }),
+      },
+      {
+        scale: animation.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.94, 1],
           extrapolate: 'clamp',
         }),
       },
