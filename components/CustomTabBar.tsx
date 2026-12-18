@@ -218,10 +218,10 @@ export default function CustomTabBar({ state, navigation }: any) {
         fabAnim.setValue(1);
       } else {
         fabAnim.stopAnimation();
-        Animated.timing(fabAnim, {
+        Animated.spring(fabAnim, {
           toValue: 1,
-          duration: 200,
-          easing: Easing.bezier(0.22, 1, 0.36, 1),
+          friction: 9,
+          tension: 75,
           useNativeDriver: true,
         }).start();
       }
@@ -238,7 +238,7 @@ export default function CustomTabBar({ state, navigation }: any) {
       fabAnim.stopAnimation();
       Animated.timing(fabAnim, {
         toValue: 0,
-        duration: 170,
+        duration: 190,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }).start(({ finished }) => {
@@ -289,6 +289,10 @@ export default function CustomTabBar({ state, navigation }: any) {
   const menuTranslateY = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
   const menuTranslateX = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 0] });
   const backdropOpacity = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
+  const row1Opacity = fabAnim.interpolate({ inputRange: [0.15, 0.85], outputRange: [0, 1], extrapolate: 'clamp' });
+  const row1TranslateY = fabAnim.interpolate({ inputRange: [0.15, 0.85], outputRange: [8, 0], extrapolate: 'clamp' });
+  const row2Opacity = fabAnim.interpolate({ inputRange: [0.3, 1], outputRange: [0, 1], extrapolate: 'clamp' });
+  const row2TranslateY = fabAnim.interpolate({ inputRange: [0.3, 1], outputRange: [8, 0], extrapolate: 'clamp' });
 
   const bottomOffset = Math.max(insets.bottom, 12) + 8;
 
@@ -380,85 +384,131 @@ export default function CustomTabBar({ state, navigation }: any) {
                 QUICK LOG
               </Text>
 
-              <TouchableOpacity
-                style={[
-                  styles.actionMenuRow,
-                  {
-                    backgroundColor: COLORS.accentSoft,
-                    borderColor: COLORS.accentSoftBorder,
-                  },
-                ]}
-                activeOpacity={0.8}
-                onPress={() => closeMenu(() => navigation.navigate('CheckIn'))}
-                accessibilityRole="button"
-                accessibilityLabel="Log Mood Check-in"
+              <Animated.View
+                style={{
+                  opacity: row1Opacity,
+                  transform: [{ translateY: row1TranslateY }],
+                }}
               >
-                <View
+                <TouchableOpacity
                   style={[
-                    styles.actionIconWrap,
+                    styles.actionMenuRow,
                     {
-                      backgroundColor: isDark ? 'rgba(25, 207, 240, 0.16)' : '#FFFFFF',
+                      backgroundColor: COLORS.accentSoft,
+                      borderColor: COLORS.accentSoftBorder,
                     },
                   ]}
+                  activeOpacity={0.8}
+                  onPress={() => closeMenu(() => navigation.navigate('CheckIn'))}
+                  accessibilityRole="button"
+                  accessibilityLabel="Log Mood Check-in"
                 >
-                  <Feather name="smile" size={18} color={COLORS.primaryAccent} />
-                </View>
-                <View style={styles.actionTextCol}>
-                  <Text
-                    style={[styles.actionTitle, { color: COLORS.textPrimary }]}
-                    maxFontSizeMultiplier={1.2}
+                  <View
+                    style={[
+                      styles.actionIconWrap,
+                      {
+                        backgroundColor: isDark ? 'rgba(25, 207, 240, 0.16)' : '#FFFFFF',
+                      },
+                    ]}
                   >
-                    Mood Check-in
-                  </Text>
-                  <Text
-                    style={[styles.actionSubtitle, { color: COLORS.textSecondary }]}
-                    maxFontSizeMultiplier={1.2}
-                  >
-                    Record feelings & triggers
-                  </Text>
-                </View>
-              </TouchableOpacity>
+                    <Feather name="smile" size={18} color={COLORS.primaryAccent} />
+                  </View>
+                  <View style={styles.actionTextCol}>
+                    <Text
+                      style={[styles.actionTitle, { color: COLORS.textPrimary }]}
+                      maxFontSizeMultiplier={1.2}
+                    >
+                      Mood Check-in
+                    </Text>
+                    <Text
+                      style={[styles.actionSubtitle, { color: COLORS.textSecondary }]}
+                      maxFontSizeMultiplier={1.2}
+                    >
+                      Record feelings & triggers
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              </Animated.View>
 
-              <TouchableOpacity
-                style={[
-                  styles.actionMenuRow,
-                  {
-                    backgroundColor: COLORS.surfaceElevated,
-                    borderColor: COLORS.border,
-                  },
-                ]}
-                activeOpacity={0.8}
-                onPress={handleAddPhoto}
-                accessibilityRole="button"
-                accessibilityLabel="Add Photo Memory"
+              <Animated.View
+                style={{
+                  opacity: row2Opacity,
+                  transform: [{ translateY: row2TranslateY }],
+                }}
               >
-                <View
+                <TouchableOpacity
                   style={[
-                    styles.actionIconWrap,
+                    styles.actionMenuRow,
                     {
-                      backgroundColor: isDark ? COLORS.amberSoft : '#FFFFFF',
+                      backgroundColor: COLORS.surfaceElevated,
+                      borderColor: COLORS.border,
                     },
                   ]}
+                  activeOpacity={0.8}
+                  onPress={handleAddPhoto}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add Photo Memory"
                 >
-                  <Feather name="image" size={18} color={COLORS.accentAmber} />
-                </View>
-                <View style={styles.actionTextCol}>
-                  <Text
-                    style={[styles.actionTitle, { color: COLORS.textPrimary }]}
-                    maxFontSizeMultiplier={1.2}
+                  <View
+                    style={[
+                      styles.actionIconWrap,
+                      {
+                        backgroundColor: isDark ? COLORS.amberSoft : '#FFFFFF',
+                      },
+                    ]}
                   >
-                    Photo Memory
-                  </Text>
-                  <Text
-                    style={[styles.actionSubtitle, { color: COLORS.textSecondary }]}
-                    maxFontSizeMultiplier={1.2}
-                  >
-                    Attach an image to timeline
-                  </Text>
-                </View>
-              </TouchableOpacity>
+                    <Feather name="image" size={18} color={COLORS.accentAmber} />
+                  </View>
+                  <View style={styles.actionTextCol}>
+                    <Text
+                      style={[styles.actionTitle, { color: COLORS.textPrimary }]}
+                      maxFontSizeMultiplier={1.2}
+                    >
+                      Photo Memory
+                    </Text>
+                    <Text
+                      style={[styles.actionSubtitle, { color: COLORS.textSecondary }]}
+                      maxFontSizeMultiplier={1.2}
+                    >
+                      Attach an image to timeline
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              </Animated.View>
             </View>
           </Animated.View>
+
+          {/* Crisp interactive close FAB above backdrop */}
+          <TouchableOpacity
+            onPress={() => {
+              triggerImpactHaptic('light');
+              closeMenu();
+            }}
+            activeOpacity={0.88}
+            style={[
+              styles.fabShadow,
+              {
+                position: 'absolute',
+                right: PADDING_HORIZONTAL,
+                bottom: bottomOffset + (PILL_HEIGHT - FAB_SIZE) / 2,
+                shadowColor: COLORS.cardShadowColor,
+                shadowOpacity: 0.22,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Close quick log menu"
+          >
+            <LinearGradient
+              colors={[COLORS.surfaceCard, COLORS.surfaceElevated] as const}
+              start={{ x: 0.15, y: 0 }}
+              end={{ x: 0.85, y: 1 }}
+              style={[styles.fabButton, { borderColor: COLORS.border }]}
+            >
+              <Animated.View style={{ transform: [{ rotate: fabRotate }] }}>
+                <Feather name="plus" size={26} color={COLORS.textPrimary} />
+              </Animated.View>
+            </LinearGradient>
+          </TouchableOpacity>
         </View>
       </Modal>
 
@@ -606,6 +656,7 @@ export default function CustomTabBar({ state, navigation }: any) {
           style={[
             styles.fabShadow,
             {
+              opacity: modalVisible ? 0 : 1,
               shadowColor: isMenuOpen ? COLORS.cardShadowColor : COLORS.fabShadowColor,
               shadowOpacity: isMenuOpen ? 0.16 : isDark ? 0.34 : 0.36,
             },
