@@ -184,16 +184,18 @@ export default function AnimatedMoodLineChart({
     pendingScrollToEndRef.current = true;
     zoomSV.value = 1;
     settledZoomSV.value = 1;
+    pinchAnchorContentXSV.value = 0;
     setSettledZoom(1);
     const timer = setTimeout(() => {
       if (pendingScrollToEndRef.current) {
         pendingScrollToEndRef.current = false;
-        scrollRef.current?.scrollToEnd({ animated: false });
-        scrollOffsetRef.current = Math.max(0, svgWidthRef.current - viewportWidthRef.current);
+        const targetX = Math.max(0, svgWidthRef.current - viewportWidthRef.current);
+        scrollRef.current?.scrollTo({ x: targetX, animated: false });
+        scrollOffsetRef.current = targetX;
       }
     }, 60);
     return () => clearTimeout(timer);
-  }, [points, isFocused, zoomSV, settledZoomSV]);
+  }, [points, isFocused, zoomSV, settledZoomSV, pinchAnchorContentXSV]);
 
   const { coords, pathD, pathLength, parsedLabels } = useMemo(() => {
     if (points.length === 0) {
@@ -357,8 +359,9 @@ export default function AnimatedMoodLineChart({
           scrollOffsetRef.current = targetX;
         } else if (pendingScrollToEndRef.current) {
           pendingScrollToEndRef.current = false;
-          scrollRef.current?.scrollToEnd({ animated: false });
-          scrollOffsetRef.current = Math.max(0, svgWidth - viewportWidth);
+          const targetX = Math.max(0, svgWidth - viewportWidth);
+          scrollRef.current?.scrollTo({ x: targetX, animated: false });
+          scrollOffsetRef.current = targetX;
         }
       }}
       onTouchStart={handleTouchStart}
