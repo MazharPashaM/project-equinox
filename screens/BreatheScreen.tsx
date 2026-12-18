@@ -24,6 +24,7 @@ import { RADIUS, useTheme, AmbientBackground } from '../theme';
 import { trackTrialAction } from '../utils/trialTelemetry';
 import { getSensitiveItem, setSensitiveItem } from '../utils/secureStorage';
 import { useResponsiveLayout } from '../utils/responsive';
+import { useScreenEntrance } from '../hooks/useScreenEntrance';
 import {
   triggerImpactHaptic,
   triggerSelectionHaptic,
@@ -65,9 +66,9 @@ export default function BreatheScreen({ navigation }: any) {
   const phaseIndexValue = useSharedValue(0);
   const circleScale = useSharedValue(1);
 
-  const screenEntrance = useRef(new Animated.Value(1)).current;
   const instructionFade = useRef(new Animated.Value(1)).current;
   const completedSessionRef = useRef(false);
+  const screenEntranceStyle = useScreenEntrance(width, reduceMotion, { useDirection: false });
 
   useEffect(() => {
     let mounted = true;
@@ -84,20 +85,7 @@ export default function BreatheScreen({ navigation }: any) {
   useFocusEffect(
     useCallback(() => {
       trackTrialAction('breathe_screen_opened', { presetSeconds: selectedSeconds });
-
-      if (reduceMotion) {
-        screenEntrance.setValue(1);
-        return;
-      }
-
-      screenEntrance.setValue(0);
-      Animated.spring(screenEntrance, {
-        toValue: 1,
-        friction: 10,
-        tension: 38,
-        useNativeDriver: true,
-      }).start();
-    }, [reduceMotion, screenEntrance, selectedSeconds])
+    }, [selectedSeconds])
   );
 
   const elapsed = selectedSeconds - timeLeft;
@@ -245,7 +233,7 @@ export default function BreatheScreen({ navigation }: any) {
     <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
       <AmbientBackground />
 
-      <Animated.View
+      <Reanimated.View
         style={[
           styles.content,
           {
@@ -254,16 +242,8 @@ export default function BreatheScreen({ navigation }: any) {
             maxWidth: contentMaxWidth,
             width: '100%',
             alignSelf: 'center',
-            opacity: screenEntrance,
-            transform: [
-              {
-                translateY: screenEntrance.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [14, 0],
-                }),
-              },
-            ],
           },
+          screenEntranceStyle,
         ]}
       >
         <View style={styles.headerRow}>
@@ -400,7 +380,7 @@ export default function BreatheScreen({ navigation }: any) {
                 : 'Start Breathing'}
           </Text>
         </TouchableOpacity>
-      </Animated.View>
+      </Reanimated.View>
     </LinearGradient>
   );
 }

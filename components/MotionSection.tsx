@@ -23,8 +23,8 @@ interface MotionSectionProps {
  */
 export default function MotionSection({
   index = 0,
-  staggerMs = 34,
-  offsetY = 12,
+  staggerMs = 45,
+  offsetY = 14,
   style,
   children,
 }: MotionSectionProps) {

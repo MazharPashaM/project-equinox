@@ -35,6 +35,7 @@ import {
 } from '../utils/notificationService';
 import { generateStableRecordId } from '../utils/photoStorage';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
+import { configureSmoothLayout } from '../utils/layoutAnimation';
 
 const MOODS = [
   { label: 'BAD', value: 1, color: '#1D59BB' },
@@ -243,6 +244,7 @@ export default function CheckInScreen({ navigation, route }: any) {
 
   const [nickname, setNickname] = useState('Explorer');
   const [currentStep, setCurrentStep] = useState(1);
+  const stepProgressAnim = useRef(new Animated.Value(0.25)).current;
   const [selectedActivities, setSelectedActivities] = useState<string[]>([]);
   const [selectedFeelings, setSelectedFeelings] = useState<string[]>([]);
   const [title, setTitle] = useState('');
@@ -535,7 +537,20 @@ export default function CheckInScreen({ navigation, route }: any) {
 
       stepOpacity.setValue(0);
       stepTranslateX.setValue(incomingOffset);
+      configureSmoothLayout(reduceMotion, 220);
       setCurrentStep(nextStep);
+
+      const targetProgress = Math.min(1, Math.max(0.25, nextStep / 4));
+      if (reduceMotion) {
+        stepProgressAnim.setValue(targetProgress);
+      } else {
+        Animated.spring(stepProgressAnim, {
+          toValue: targetProgress,
+          friction: 9,
+          tension: 75,
+          useNativeDriver: true,
+        }).start();
+      }
 
       if (nextStep === 2 || nextStep === 3) triggerGridAnimation();
 
@@ -800,22 +815,37 @@ export default function CheckInScreen({ navigation, route }: any) {
 
           {currentStep < 5 ? (
             <View style={styles.stepProgressRow} accessibilityLabel={'Step ' + currentStep + ' of 4'}>
-              {[1, 2, 3, 4].map((step) => (
-                <View
-                  key={step}
-                  style={[
-                    styles.stepSegment,
-                    {
-                      backgroundColor:
-                        step <= currentStep
-                          ? COLORS.primaryAccent
-                          : isDark
-                            ? COLORS.border
-                            : 'rgba(8, 126, 245, 0.16)',
-                    },
-                  ]}
-                />
-              ))}
+              {[1, 2, 3, 4].map((step) => {
+                const segProgress = stepProgressAnim.interpolate({
+                  inputRange: [(step - 1) * 0.25, step * 0.25],
+                  outputRange: [0, 1],
+                  extrapolate: 'clamp',
+                });
+                return (
+                  <View
+                    key={step}
+                    style={[
+                      styles.stepSegment,
+                      {
+                        overflow: 'hidden',
+                        backgroundColor: isDark
+                          ? COLORS.border
+                          : 'rgba(8, 126, 245, 0.16)',
+                      },
+                    ]}
+                  >
+                    <Animated.View
+                      style={{
+                        flex: 1,
+                        borderRadius: 99,
+                        backgroundColor: COLORS.primaryAccent,
+                        opacity: segProgress,
+                        transform: [{ scaleX: segProgress }],
+                      }}
+                    />
+                  </View>
+                );
+              })}
             </View>
           ) : (
             <View style={{ flex: 1 }} />

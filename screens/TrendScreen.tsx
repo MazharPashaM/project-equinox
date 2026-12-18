@@ -23,6 +23,7 @@ import EntryDetailModal from '../components/EntryDetailModal';
 import AnimatedCountUp from '../components/AnimatedCountUp';
 import MotionSection from '../components/MotionSection';
 import TabTransitionView from '../components/TabTransitionView';
+import { configureSmoothLayout } from '../utils/layoutAnimation';
 import { SkeletonBox, SkeletonText, TrendScreenSkeleton } from '../components/Skeleton';
 import {
   AnalyticsPeriod,
@@ -473,14 +474,14 @@ export default function TrendScreen() {
     Animated.sequence([
       Animated.timing(datasetShiftAnim, {
         toValue: 0.25,
-        duration: 260,
-        easing: Easing.inOut(Easing.quad),
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(datasetShiftAnim, {
         toValue: 1,
-        duration: 560,
-        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        duration: 260,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start();
@@ -1017,6 +1018,7 @@ export default function TrendScreen() {
                     key={mf.key}
                     onPress={() => {
                       triggerSelectionHaptic();
+                      configureSmoothLayout(reduceMotion, 220);
                       setMoodFilter(mf.key);
                     }}
                     style={[

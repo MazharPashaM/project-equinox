@@ -165,9 +165,9 @@ export default function CustomTabBar({ state, navigation }: any) {
     }
 
     activeIndex.value = withSpring(state.index, {
-      damping: 18,
-      stiffness: 210,
-      mass: 0.72,
+      damping: 20,
+      stiffness: 200,
+      mass: 1,
     });
   }, [state.index, reduceMotion, activeIndex, fromIndex, toIndex]);
 

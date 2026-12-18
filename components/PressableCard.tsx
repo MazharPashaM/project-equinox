@@ -40,7 +40,7 @@ export default function PressableCard({
   accessibilityRole = 'button',
   accessibilityState,
   reduceMotion = false,
-  scaleTo = 0.968,
+  scaleTo = 0.975,
   disabled = false,
   haptic = 'light',
 }: PressableCardProps) {
@@ -53,13 +53,13 @@ export default function PressableCard({
     else if (haptic === 'light') triggerImpactHaptic('light');
 
     if (reduceMotion) return;
-    scale.value = withSpring(scaleTo, { damping: 18, stiffness: 280 });
-    sheen.value = withTiming(1, { duration: 100 });
+    scale.value = withSpring(scaleTo, { damping: 20, stiffness: 200, mass: 1 });
+    sheen.value = withTiming(1, { duration: 120 });
   };
 
   const handlePressOut = () => {
     if (reduceMotion || disabled) return;
-    scale.value = withSpring(1, { damping: 16, stiffness: 220 });
+    scale.value = withSpring(1, { damping: 20, stiffness: 200, mass: 1 });
     sheen.value = withTiming(0, { duration: 180 });
   };
 

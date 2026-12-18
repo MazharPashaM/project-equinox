@@ -118,8 +118,8 @@ const TactilePress = ({
     if (reduceMotion) return;
     Animated.spring(pressAnim, {
       toValue: scaleTo,
-      friction: 6.5,
-      tension: 165,
+      friction: 9,
+      tension: 75,
       useNativeDriver: true,
     }).start();
   };
@@ -128,8 +128,8 @@ const TactilePress = ({
     if (reduceMotion) return;
     Animated.spring(pressAnim, {
       toValue: 1,
-      friction: 5.5,
-      tension: 135,
+      friction: 9,
+      tension: 75,
       useNativeDriver: true,
     }).start();
   };
