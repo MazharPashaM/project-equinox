@@ -1,9 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated, Easing, AccessibilityInfo } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, AccessibilityInfo } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, FontAwesome5 } from '@expo/vector-icons';
+import Svg, { Path } from 'react-native-svg';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  cancelAnimation,
+  useAnimatedProps,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 import { RADIUS, SPACING, useTheme } from '../theme';
 import { SkeletonBox } from './Skeleton';
+
+const AnimatedPath = Reanimated.createAnimatedComponent(Path);
+const TRACK_HEIGHT = 10;
+const SVG_PAD_Y = 6;
+const SVG_HEIGHT = TRACK_HEIGHT + SVG_PAD_Y * 2;
 
 export interface DailyProgressData {
   moodCompletedToday: boolean;
@@ -20,8 +34,8 @@ interface DailyProgressRowProps {
 
 export default function DailyProgressRow({ data }: DailyProgressRowProps) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
-  const progressAnim = useRef(new Animated.Value(0)).current;
-  const shimmerAnim = useRef(new Animated.Value(0)).current;
+  const progressSV = useSharedValue(0);
+  const wavePhase = useSharedValue(0);
   const [trackWidth, setTrackWidth] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -45,36 +59,72 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
   useEffect(() => {
     if (trackWidth <= 0 || !data.isLoaded) return;
     if (reduceMotion) {
-      progressAnim.setValue(targetProgress);
+      progressSV.value = targetProgress;
       return;
     }
-    Animated.timing(progressAnim, {
-      toValue: targetProgress,
+    progressSV.value = withTiming(targetProgress, {
       duration: 820,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [targetProgress, trackWidth, data.isLoaded, reduceMotion, progressAnim]);
+      easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+    });
+  }, [targetProgress, trackWidth, data.isLoaded, reduceMotion, progressSV]);
 
   useEffect(() => {
     if (reduceMotion || targetProgress <= 0) {
-      shimmerAnim.setValue(0);
+      cancelAnimation(wavePhase);
+      wavePhase.value = 0;
       return;
     }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(shimmerAnim, {
-          toValue: 1,
-          duration: 1800,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.delay(900),
-      ])
+    wavePhase.value = 0;
+    wavePhase.value = withRepeat(
+      withTiming(Math.PI * 2, {
+        duration: 1600,
+        easing: ReanimatedEasing.linear,
+      }),
+      -1,
+      false
     );
-    loop.start();
-    return () => loop.stop();
-  }, [reduceMotion, targetProgress, shimmerAnim]);
+    return () => cancelAnimation(wavePhase);
+  }, [reduceMotion, targetProgress, wavePhase]);
+
+  const buildWavePath = (fillX: number, phase: number, isReduced: boolean) => {
+    'worklet';
+    if (fillX <= 1) return 'M 0 0 L 0 0 Z';
+
+    const topY = SVG_PAD_Y;
+    const bottomY = SVG_PAD_Y + TRACK_HEIGHT;
+    const midY = SVG_PAD_Y + TRACK_HEIGHT / 2;
+    const waveAmp = isReduced ? 0 : 0.9;
+    const edgeAmp = isReduced ? 0 : 2.6;
+
+    // Gentle traveling surface wave along the top edge
+    const steps = 6;
+    let d = `M 0 ${topY}`;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const x = fillX * t;
+      const y = topY + Math.sin(phase + t * Math.PI * 2.2) * waveAmp;
+      d += ` L ${x.toFixed(2)} ${y.toFixed(2)}`;
+    }
+
+    // Fluid vertical sine-wave leading edge
+    const crest1X = Math.max(0, fillX + Math.sin(phase) * edgeAmp);
+    const crest2X = Math.max(0, fillX - Math.sin(phase + 1.35) * edgeAmp);
+    const bottomEdgeX = Math.max(0, fillX + Math.sin(phase + 2.4) * (edgeAmp * 0.65));
+
+    d += ` Q ${crest1X.toFixed(2)} ${(topY + TRACK_HEIGHT * 0.25).toFixed(2)} ${fillX.toFixed(2)} ${midY.toFixed(2)}`;
+    d += ` Q ${crest2X.toFixed(2)} ${(topY + TRACK_HEIGHT * 0.75).toFixed(2)} ${bottomEdgeX.toFixed(2)} ${bottomY}`;
+    d += ` L 0 ${bottomY} Z`;
+    return d;
+  };
+
+  const waveAnimatedProps = useAnimatedProps(() => {
+    const fillX = trackWidth * progressSV.value;
+    return {
+      d: buildWavePath(fillX, wavePhase.value, reduceMotion),
+    };
+  });
+
+  const activeColor = targetProgress >= 1 ? COLORS.accentAmber : COLORS.primaryAccent;
 
   const moodCountText = !data.isLoaded
     ? '—'
@@ -271,7 +321,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
         </View>
       </View>
 
-      {/* Creative 2-milestone daily completion track */}
+      {/* Wavy luminous 2-milestone daily completion track */}
       <View
         onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
         style={[
@@ -279,28 +329,30 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
           { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : COLORS.surfaceElevated },
         ]}
       >
-        <View style={styles.progressClip}>
-          {trackWidth > 0 && (
-            <Animated.View
-              style={[
-                styles.progressFill,
-                {
-                  width: trackWidth,
-                  backgroundColor:
-                    targetProgress >= 1 ? COLORS.accentAmber : COLORS.primaryAccent,
-                  transform: [
-                    {
-                      translateX: progressAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [-trackWidth, 0],
-                      }),
-                    },
-                  ],
-                },
-              ]}
+        {trackWidth > 0 && targetProgress > 0 && (
+          <Svg
+            width={trackWidth}
+            height={SVG_HEIGHT}
+            style={styles.waveSvg}
+            pointerEvents="none"
+          >
+            {/* Soft outer luminous bloom */}
+            <AnimatedPath
+              animatedProps={waveAnimatedProps}
+              fill={activeColor}
+              fillOpacity={0.28}
+              stroke={activeColor}
+              strokeWidth={5}
+              strokeOpacity={0.22}
+              strokeLinejoin="round"
             />
-          )}
-        </View>
+            {/* Crisp wavy liquid fill */}
+            <AnimatedPath
+              animatedProps={waveAnimatedProps}
+              fill={activeColor}
+            />
+          </Svg>
+        )}
 
         {/* 50% midpoint milestone divider */}
         <View
@@ -309,33 +361,6 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
             { backgroundColor: COLORS.surfaceCard },
           ]}
         />
-
-        {/* Traveling glowing tip dot */}
-        {trackWidth > 0 && targetProgress > 0 && (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.tipDot,
-              {
-                backgroundColor:
-                  targetProgress >= 1 ? COLORS.accentAmber : COLORS.primaryAccent,
-                borderColor: COLORS.surfaceCard,
-                transform: [
-                  {
-                    translateX: progressAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [-6, Math.max(0, trackWidth - 6)],
-                    }),
-                  },
-                ],
-                opacity: shimmerAnim.interpolate({
-                  inputRange: [0, 0.5, 1],
-                  outputRange: [0.85, 1, 0.85],
-                }),
-              },
-            ]}
-          />
-        )}
       </View>
     </LinearGradient>
   );
@@ -351,37 +376,24 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.md,
   },
   progressTrack: {
-    height: 6,
-    borderRadius: 3,
+    height: TRACK_HEIGHT,
+    borderRadius: TRACK_HEIGHT / 2,
     marginHorizontal: 12,
     marginTop: 18,
     justifyContent: 'center',
   },
-  progressClip: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 3,
+  waveSvg: {
+    position: 'absolute',
+    top: -SVG_PAD_Y,
+    left: 0,
   },
   milestoneTick: {
     position: 'absolute',
     left: '50%',
     width: 2,
-    height: 6,
+    height: TRACK_HEIGHT,
     marginLeft: -1,
     opacity: 0.75,
-  },
-  tipDot: {
-    position: 'absolute',
-    left: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: 2,
   },
   headerRow: {
     flexDirection: 'row',
