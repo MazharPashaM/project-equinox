@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   Animated,
-  Easing,
   Modal,
   Pressable,
   Image,
@@ -165,9 +164,9 @@ export default function CustomTabBar({ state, navigation }: any) {
     }
 
     activeIndex.value = withSpring(state.index, {
-      damping: 20,
-      stiffness: 200,
-      mass: 1,
+      damping: 18,
+      stiffness: 210,
+      mass: 0.72,
     });
   }, [state.index, reduceMotion, activeIndex, fromIndex, toIndex]);
 
@@ -220,9 +219,9 @@ export default function CustomTabBar({ state, navigation }: any) {
         fabAnim.stopAnimation();
         Animated.spring(fabAnim, {
           toValue: 1,
-          friction: 9,
-          tension: 75,
           useNativeDriver: true,
+          friction: 7,
+          tension: 70,
         }).start();
       }
     }
@@ -236,14 +235,12 @@ export default function CustomTabBar({ state, navigation }: any) {
       setModalVisible(false);
     } else {
       fabAnim.stopAnimation();
-      Animated.timing(fabAnim, {
+      Animated.spring(fabAnim, {
         toValue: 0,
-        duration: 190,
-        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) setModalVisible(false);
-      });
+        friction: 8,
+        tension: 70,
+      }).start(() => setModalVisible(false));
     }
   };
 
@@ -283,11 +280,11 @@ export default function CustomTabBar({ state, navigation }: any) {
   };
 
   const pillOpacity = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const pillScale = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] });
+  const pillScale = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.9] });
   const fabRotate = fabAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '45deg'] });
-  const menuScale = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] });
-  const menuTranslateY = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
-  const menuTranslateX = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 0] });
+  const menuScale = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [0.05, 1] });
+  const menuTranslateY = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [80, 0] });
+  const menuTranslateX = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [44, 0] });
   const backdropOpacity = fabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
   const row1Opacity = fabAnim.interpolate({ inputRange: [0.15, 0.85], outputRange: [0, 1], extrapolate: 'clamp' });
   const row1TranslateY = fabAnim.interpolate({ inputRange: [0.15, 0.85], outputRange: [8, 0], extrapolate: 'clamp' });

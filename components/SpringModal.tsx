@@ -3,7 +3,6 @@ import {
   Modal,
   StyleSheet,
   Animated,
-  Easing,
   Pressable,
   AccessibilityInfo,
   useWindowDimensions,
@@ -56,8 +55,8 @@ export default function SpringModal({
       anim.setValue(0);
       Animated.spring(anim, {
         toValue: 1,
-        friction: 10,
-        tension: 42,
+        friction: 9.5,
+        tension: 58,
         useNativeDriver: true,
       }).start();
     } else if (rendered) {
@@ -68,8 +67,7 @@ export default function SpringModal({
       }
       Animated.timing(anim, {
         toValue: 0,
-        duration: 320,
-        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        duration: 240,
         useNativeDriver: true,
       }).start(({ finished }) => {
         if (finished) setRendered(false);
@@ -83,7 +81,7 @@ export default function SpringModal({
 
   const boxScale = anim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.92, 1],
+    outputRange: [0.85, 1],
   });
 
   const boxTranslateY = anim.interpolate({

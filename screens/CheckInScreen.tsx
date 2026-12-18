@@ -317,17 +317,25 @@ export default function CheckInScreen({ navigation, route }: any) {
         };
       }
 
-      screenSlideAnim.setValue(0);
+      screenSlideAnim.setValue(24);
       [entryBack, entryGreeting, entryFace, entryContent, entryBottom].forEach((a) =>
         a.setValue(0)
       );
 
-      Animated.stagger(36, [
-        Animated.timing(entryBack, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(entryGreeting, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(entryFace, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(entryContent, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(entryBottom, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.parallel([
+        Animated.timing(screenSlideAnim, {
+          toValue: 0,
+          duration: 300,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.stagger(35, [
+          Animated.timing(entryBack, { toValue: 1, duration: 260, useNativeDriver: true }),
+          Animated.timing(entryGreeting, { toValue: 1, duration: 260, useNativeDriver: true }),
+          Animated.timing(entryFace, { toValue: 1, duration: 260, useNativeDriver: true }),
+          Animated.timing(entryContent, { toValue: 1, duration: 260, useNativeDriver: true }),
+          Animated.timing(entryBottom, { toValue: 1, duration: 260, useNativeDriver: true }),
+        ]),
       ]).start();
 
       return () => {

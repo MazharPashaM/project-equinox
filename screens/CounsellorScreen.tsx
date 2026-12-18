@@ -18,7 +18,6 @@ import { Feather } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
 import SpringModal from '../components/SpringModal';
 import TrustedContactsSection from '../components/TrustedContactsSection';
-import MotionSection from '../components/MotionSection';
 import {
   CampusSupportConfig,
   CustomEmergencyContact,
@@ -83,15 +82,22 @@ export default function CounsellorScreen({ navigation }: any) {
         return;
       }
 
-      // Calm, restrained fade settle (no horizontal slide bounce on support screen)
-      screenSlideAnim.setValue(0);
+      screenSlideAnim.setValue(18);
       [animHeader, animCard1, animCard2, animCard3].forEach((a) => a.setValue(0));
 
-      Animated.stagger(80, [
-        Animated.timing(animHeader, { toValue: 1, duration: 420, useNativeDriver: true }),
-        Animated.timing(animCard1, { toValue: 1, duration: 460, useNativeDriver: true }),
-        Animated.timing(animCard2, { toValue: 1, duration: 460, useNativeDriver: true }),
-        Animated.timing(animCard3, { toValue: 1, duration: 460, useNativeDriver: true }),
+      Animated.parallel([
+        Animated.spring(screenSlideAnim, {
+          toValue: 0,
+          friction: 9,
+          tension: 65,
+          useNativeDriver: true,
+        }),
+        Animated.stagger(65, [
+          Animated.timing(animHeader, { toValue: 1, duration: 220, useNativeDriver: true }),
+          Animated.timing(animCard1, { toValue: 1, duration: 240, useNativeDriver: true }),
+          Animated.timing(animCard2, { toValue: 1, duration: 240, useNativeDriver: true }),
+          Animated.timing(animCard3, { toValue: 1, duration: 240, useNativeDriver: true }),
+        ]),
       ]).start();
 
       return () => {
@@ -156,6 +162,18 @@ export default function CounsellorScreen({ navigation }: any) {
 
   const topPadding = Math.max(insets.top + 12, 24);
   const bottomPadding = Math.max(insets.bottom + 24, 36);
+  const getEntranceStyle = (anim: Animated.Value, distance = 12) => ({
+    opacity: anim,
+    transform: [
+      {
+        translateY: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [distance, 0],
+        }),
+      },
+    ],
+  });
+
   const ctaGradient = isDark
     ? ([COLORS.accentElectricBlue, COLORS.accentElectricBlue] as const)
     : COLORS.breathingGradient;
@@ -165,10 +183,12 @@ export default function CounsellorScreen({ navigation }: any) {
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <AmbientBackground />
 
-      <MotionSection
-        index={0}
-        offsetY={10}
-        style={[styles.header, { paddingTop: topPadding }]}
+      <Animated.View
+        style={[
+          styles.header,
+          { paddingTop: topPadding, transform: [{ translateX: screenSlideAnim }] },
+          getEntranceStyle(animHeader, 10),
+        ]}
       >
         <TouchableOpacity
           onPress={() => navigation.goBack()}
@@ -191,14 +211,14 @@ export default function CounsellorScreen({ navigation }: any) {
           Support
         </Text>
         <View style={styles.headerSpacer} />
-      </MotionSection>
+      </Animated.View>
 
-      <ScrollView
+      <Animated.ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
         showsVerticalScrollIndicator={false}
-        style={{ flex: 1 }}
+        style={{ flex: 1, transform: [{ translateX: screenSlideAnim }] }}
       >
-        <MotionSection index={1} offsetY={12} style={styles.section}>
+        <Animated.View style={[styles.section, getEntranceStyle(animCard1, 12)]}>
           <Text
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}
@@ -302,9 +322,9 @@ export default function CounsellorScreen({ navigation }: any) {
               </TouchableOpacity>
             )}
           </View>
-        </MotionSection>
+        </Animated.View>
 
-        <MotionSection index={2} offsetY={12} style={styles.section}>
+        <Animated.View style={[styles.section, getEntranceStyle(animCard2, 12)]}>
           <Text
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}
@@ -395,9 +415,9 @@ export default function CounsellorScreen({ navigation }: any) {
               </View>
             </TouchableOpacity>
           ))}
-        </MotionSection>
+        </Animated.View>
 
-        <MotionSection index={3} offsetY={12} style={styles.section}>
+        <Animated.View style={[styles.section, getEntranceStyle(animCard3, 12)]}>
           <View
             style={[
               styles.infoBox,
@@ -420,8 +440,8 @@ export default function CounsellorScreen({ navigation }: any) {
               {NON_CLINICAL_DISCLAIMER} Equinox never shares your check-in logs.
             </Text>
           </View>
-        </MotionSection>
-      </ScrollView>
+        </Animated.View>
+      </Animated.ScrollView>
 
       <SpringModal visible={showBookingModal} onClose={() => setShowBookingModal(false)}>
         <Text

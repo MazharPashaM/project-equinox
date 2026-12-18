@@ -21,8 +21,6 @@ import SpringModal from '../components/SpringModal';
 import MoodDonutChart from '../components/MoodDonutChart';
 import EntryDetailModal from '../components/EntryDetailModal';
 import AnimatedCountUp from '../components/AnimatedCountUp';
-import MotionSection from '../components/MotionSection';
-import TabTransitionView from '../components/TabTransitionView';
 import { configureSmoothLayout } from '../utils/layoutAnimation';
 import { SkeletonBox, SkeletonText, TrendScreenSkeleton } from '../components/Skeleton';
 import {
@@ -406,23 +404,23 @@ export default function TrendScreen() {
         slideAnim.setValue(0);
         entranceAnims.forEach((a) => a.setValue(1));
       } else {
-        const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
+        const startX = globalNavDirection === 'right' ? width * 0.05 : -width * 0.05;
         slideAnim.setValue(startX);
         entranceAnims.forEach((a) => a.setValue(0));
 
         Animated.parallel([
           Animated.timing(slideAnim, {
             toValue: 0,
-            duration: 280,
+            duration: 360,
             easing: Easing.bezier(0.22, 1, 0.36, 1),
             useNativeDriver: true,
           }),
           Animated.stagger(
-            38,
+            75,
             entranceAnims.map((a) =>
               Animated.timing(a, {
                 toValue: 1,
-                duration: 280,
+                duration: 340,
                 easing: Easing.bezier(0.22, 1, 0.36, 1),
                 useNativeDriver: true,
               })
@@ -651,6 +649,18 @@ export default function TrendScreen() {
     ],
   };
 
+  const getEntranceStyle = (anim: Animated.Value, distance = 12) => ({
+    opacity: anim,
+    transform: [
+      {
+        translateY: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [distance, 0],
+        }),
+      },
+    ],
+  });
+
   const isSelectionMode = selectedForDelete.length > 0;
   const chartLineColor = isDark ? '25, 207, 240' : '8, 126, 245';
   const chartLabelColor = isDark ? '169, 185, 209' : '90, 107, 140';
@@ -658,7 +668,7 @@ export default function TrendScreen() {
   const bottomPadding = Math.max(insets.bottom, 16) + 120;
 
   return (
-    <TabTransitionView style={styles.container}>
+    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
       <AmbientBackground />
 
         {/* Safe-area top scrim so scrolled content never collides with the status bar */}
@@ -678,7 +688,7 @@ export default function TrendScreen() {
         {isLoading ? (
           <TrendScreenSkeleton topPadding={topPadding} />
         ) : (
-          <ScrollView
+          <Animated.ScrollView
             contentContainerStyle={[
               styles.scrollContent,
               {
@@ -692,10 +702,10 @@ export default function TrendScreen() {
             ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            style={{ flex: 1 }}
+            style={{ flex: 1, transform: [{ translateX: slideAnim }] }}
           >
             {/* Header */}
-            <MotionSection index={0} style={styles.headerRow}>
+            <Animated.View style={[styles.headerRow, getEntranceStyle(animHeader, 10)]}>
             {isSelectionMode ? (
               <View style={styles.selectionBar}>
                 <TouchableOpacity onPress={() => setSelectedForDelete([])}>
@@ -721,10 +731,10 @@ export default function TrendScreen() {
                 Insights
               </Text>
             )}
-          </MotionSection>
+          </Animated.View>
 
           {/* Compact Overview Strip */}
-          <MotionSection index={1}>
+          <Animated.View style={getEntranceStyle(animOverview, 12)}>
             <Animated.View
               style={[
                 styles.overviewCard,
@@ -772,10 +782,10 @@ export default function TrendScreen() {
               </Text>
             </View>
             </Animated.View>
-          </MotionSection>
+          </Animated.View>
 
           {/* Working AI Summary Card */}
-          <MotionSection index={2}>
+          <Animated.View style={getEntranceStyle(animAi, 12)}>
             <Animated.View
               style={[
                 styles.card,
@@ -828,10 +838,10 @@ export default function TrendScreen() {
               Descriptive observations based on your entries—not a clinical or medical conclusion.
             </Text>
             </Animated.View>
-          </MotionSection>
+          </Animated.View>
 
           {/* Period Pills + Mood Over Time + Distribution */}
-          <MotionSection index={3}>
+          <Animated.View style={getEntranceStyle(animChart, 14)}>
             <View style={styles.periodRow}>
               {ANALYTICS_PERIODS.map((p) => {
                 const active = analyticsPeriod === p.key;
@@ -976,10 +986,10 @@ export default function TrendScreen() {
                 </>
               )}
             </Animated.View>
-          </MotionSection>
+          </Animated.View>
 
           {/* Records Section */}
-          <MotionSection index={4}>
+          <Animated.View style={getEntranceStyle(animRecords, 14)}>
             <Text style={[styles.sectionTitle, { color: COLORS.textPrimary }]}>
               Your Records
             </Text>
@@ -1142,8 +1152,8 @@ export default function TrendScreen() {
                 </View>
               ))
             )}
-          </MotionSection>
-        </ScrollView>
+          </Animated.View>
+        </Animated.ScrollView>
       )}
 
       <EntryDetailModal
@@ -1234,7 +1244,7 @@ export default function TrendScreen() {
           </TouchableOpacity>
         </View>
       </SpringModal>
-    </TabTransitionView>
+    </LinearGradient>
   );
 }
 

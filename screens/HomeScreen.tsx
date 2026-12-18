@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   TouchableOpacity,
   Animated,
   Image,
@@ -20,8 +19,6 @@ import { globalNavDirection } from '../components/CustomTabBar';
 import PressableCard from '../components/PressableCard';
 import DailyProgressRow, { DailyProgressData } from '../components/DailyProgressRow';
 import FirstTimeGuideModal, { FIRST_TIME_GUIDE_KEY } from '../components/FirstTimeGuideModal';
-import MotionSection from '../components/MotionSection';
-import TabTransitionView from '../components/TabTransitionView';
 import {
   evaluateDateAwareMoodAlert,
   getMoodAlertHistory,
@@ -29,7 +26,6 @@ import {
 import { SENSITIVE_STORAGE_KEYS, getSensitiveJson } from '../utils/secureStorage';
 import { loadActiveCheckins } from '../utils/demoData';
 import { useResponsiveLayout } from '../utils/responsive';
-import { MOTION_EASING } from '../utils/motion';
 
 const QUOTES = [
   'Peace comes from within. Do not seek it without.',
@@ -382,27 +378,27 @@ export default function HomeScreen({ navigation }: any) {
         return;
       }
 
-      const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
+      const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
       slideAnim.setValue(startX);
-      todayCapsuleScale.setValue(0.92);
+      todayCapsuleScale.setValue(0.88);
       [animHeader, animCalendar, animQuote, animCheckIn, animProgress, animFeatures].forEach(
         (a) => a.setValue(0)
       );
 
       Animated.parallel([
-        Animated.timing(slideAnim, {
+        Animated.spring(slideAnim, {
           toValue: 0,
-          duration: 280,
-          easing: MOTION_EASING.standardOut,
+          friction: 8.5,
+          tension: 70,
           useNativeDriver: true,
         }),
-        Animated.stagger(36, [
-          Animated.timing(animHeader, { toValue: 1, duration: 260, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
-          Animated.timing(animCalendar, { toValue: 1, duration: 260, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
-          Animated.timing(animQuote, { toValue: 1, duration: 260, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
-          Animated.timing(animCheckIn, { toValue: 1, duration: 260, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
-          Animated.timing(animProgress, { toValue: 1, duration: 260, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
-          Animated.timing(animFeatures, { toValue: 1, duration: 260, easing: MOTION_EASING.standardOut, useNativeDriver: true }),
+        Animated.stagger(42, [
+          Animated.spring(animHeader, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+          Animated.spring(animCalendar, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+          Animated.spring(animQuote, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+          Animated.spring(animCheckIn, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+          Animated.spring(animProgress, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
+          Animated.spring(animFeatures, { toValue: 1, friction: 8, tension: 85, useNativeDriver: true }),
         ]),
         Animated.sequence([
           Animated.delay(90),
@@ -466,16 +462,28 @@ export default function HomeScreen({ navigation }: any) {
     outputRange: [1, 0.72, 1],
   });
 
+  const getEntranceStyle = (anim: Animated.Value, distance = 12) => ({
+    opacity: anim,
+    transform: [
+      {
+        translateY: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [distance, 0],
+        }),
+      },
+    ],
+  });
+
   const topPadding = Math.max(insets.top + 12, 24);
   const bottomPadding = Math.max(insets.bottom, 12) + 118;
 
   return (
     <>
-      <TabTransitionView style={styles.container}>
+      <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
         <AmbientBackground />
 
-        <ScrollView
-          style={styles.scrollView}
+        <Animated.ScrollView
+          style={[styles.scrollView, { transform: [{ translateX: slideAnim }] }]}
           contentContainerStyle={[
             styles.scrollContent,
             {
@@ -489,7 +497,7 @@ export default function HomeScreen({ navigation }: any) {
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <MotionSection index={0} style={styles.topHeader}>
+          <Animated.View style={[styles.topHeader, getEntranceStyle(animHeader, 8)]}>
             <View style={[styles.logoShadowWrap, !isDark && styles.logoShadowLight]}>
               <Image
                 source={require('../assets/Equinox Logo.png')}
@@ -520,9 +528,9 @@ export default function HomeScreen({ navigation }: any) {
                 />
               </Animated.View>
             </TouchableOpacity>
-          </MotionSection>
+          </Animated.View>
 
-          <MotionSection index={1} style={styles.calendarSection}>
+          <Animated.View style={[styles.calendarSection, getEntranceStyle(animCalendar, 10)]}>
             <View style={styles.dateHeaderCenter}>
               <Text
                 style={[styles.todayText, { color: COLORS.textPrimary }]}
@@ -594,9 +602,9 @@ export default function HomeScreen({ navigation }: any) {
                 );
               })}
             </View>
-          </MotionSection>
+          </Animated.View>
 
-          <MotionSection index={2} style={styles.sectionGap}>
+          <Animated.View style={[styles.sectionGap, getEntranceStyle(animQuote, 12)]}>
             <LinearGradient
               colors={COLORS.cardGradient}
               start={{ x: 0, y: 0 }}
@@ -631,14 +639,14 @@ export default function HomeScreen({ navigation }: any) {
                 “{dailyQuote}”
               </Text>
             </LinearGradient>
-          </MotionSection>
+          </Animated.View>
 
-          <MotionSection index={3}>
+          <Animated.View style={getEntranceStyle(animProgress, 12)}>
             <DailyProgressRow data={progressData} />
-          </MotionSection>
+          </Animated.View>
 
           {progressData.isLoaded && !progressData.moodCompletedToday && (
-            <MotionSection index={4} style={styles.sectionGap}>
+            <Animated.View style={[styles.sectionGap, getEntranceStyle(animCheckIn, 14)]}>
               <PressableCard
                 onPress={() => navigation.navigate('CheckIn')}
                 reduceMotion={reduceMotion}
@@ -695,11 +703,11 @@ export default function HomeScreen({ navigation }: any) {
                   </View>
                 </LinearGradient>
               </PressableCard>
-            </MotionSection>
+            </Animated.View>
           )}
 
           {progressData.isLoaded && progressData.moodCompletedToday && (
-            <MotionSection index={4} style={styles.sectionGap}>
+            <Animated.View style={[styles.sectionGap, getEntranceStyle(animCheckIn, 14)]}>
               <PressableCard
                 onPress={() => navigation.navigate('Trend')}
                 reduceMotion={reduceMotion}
@@ -754,11 +762,11 @@ export default function HomeScreen({ navigation }: any) {
                   </View>
                 </LinearGradient>
               </PressableCard>
-            </MotionSection>
+            </Animated.View>
           )}
 
           {progressData.isLoaded && needsGentleSupport && (
-            <MotionSection index={4} style={styles.sectionGap}>
+            <Animated.View style={[styles.sectionGap, getEntranceStyle(animCheckIn, 14)]}>
               <PressableCard
                 onPress={() => navigation.navigate('Counsellor')}
                 reduceMotion={reduceMotion}
@@ -810,10 +818,10 @@ export default function HomeScreen({ navigation }: any) {
                   </View>
                 </LinearGradient>
               </PressableCard>
-            </MotionSection>
+            </Animated.View>
           )}
 
-          <MotionSection index={5} style={styles.featureGrid}>
+          <Animated.View style={[styles.featureGrid, getEntranceStyle(animFeatures, 16)]}>
             <PressableCard
               onPress={() => navigation.navigate('Trend')}
               reduceMotion={reduceMotion}
@@ -919,9 +927,9 @@ export default function HomeScreen({ navigation }: any) {
                 </View>
               </LinearGradient>
             </PressableCard>
-          </MotionSection>
-        </ScrollView>
-      </TabTransitionView>
+          </Animated.View>
+        </Animated.ScrollView>
+      </LinearGradient>
 
       <FirstTimeGuideModal
         visible={showFirstTimeGuide}

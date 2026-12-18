@@ -20,8 +20,6 @@ import SpringModal from '../components/SpringModal';
 import FirstTimeGuideModal from '../components/FirstTimeGuideModal';
 import TrustedContactsSection from '../components/TrustedContactsSection';
 import AnimatedSwitch from '../components/AnimatedSwitch';
-import MotionSection from '../components/MotionSection';
-import TabTransitionView from '../components/TabTransitionView';
 import {
   saveTrialFeedback,
   trackTrialAction,
@@ -62,7 +60,6 @@ import {
 } from '../utils/supportConfig';
 import { useResponsiveLayout } from '../utils/responsive';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
-import { MOTION_EASING } from '../utils/motion';
 
 interface DayEntryGroup {
   dateKey: string;
@@ -118,8 +115,8 @@ const TactilePress = ({
     if (reduceMotion) return;
     Animated.spring(pressAnim, {
       toValue: scaleTo,
-      friction: 9,
-      tension: 75,
+      friction: 6.5,
+      tension: 165,
       useNativeDriver: true,
     }).start();
   };
@@ -128,8 +125,8 @@ const TactilePress = ({
     if (reduceMotion) return;
     Animated.spring(pressAnim, {
       toValue: 1,
-      friction: 9,
-      tension: 75,
+      friction: 5.5,
+      tension: 135,
       useNativeDriver: true,
     }).start();
   };
@@ -339,24 +336,24 @@ export default function ProfileScreen({ navigation }: any) {
         animBg.setValue(0);
         sectionAnims.forEach((a) => a.setValue(1));
       } else {
-        const startX = globalNavDirection === 'right' ? width * 0.04 : -width * 0.04;
+        const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
         sectionAnims.forEach((a) => a.setValue(0));
         animBg.setValue(startX);
 
         Animated.parallel([
-          Animated.timing(animBg, {
+          Animated.spring(animBg, {
             toValue: 0,
-            duration: 280,
-            easing: MOTION_EASING.standardOut,
+            friction: 9.5,
+            tension: 48,
             useNativeDriver: true,
           }),
           Animated.stagger(
-            36,
+            65,
             sectionAnims.map((a) =>
-              Animated.timing(a, {
+              Animated.spring(a, {
                 toValue: 1,
-                duration: 280,
-                easing: MOTION_EASING.standardOut,
+                friction: 9.5,
+                tension: 52,
                 useNativeDriver: true,
               })
             )
@@ -636,11 +633,23 @@ export default function ProfileScreen({ navigation }: any) {
     outputRange: [1, 0.72, 1],
   });
 
+  const getEntranceStyle = (anim: Animated.Value, distance = 12) => ({
+    opacity: anim,
+    transform: [
+      {
+        translateY: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [distance, 0],
+        }),
+      },
+    ],
+  });
+
   const topPadding = Math.max(insets.top + 16, 50);
   const bottomPadding = Math.max(insets.bottom, 16) + 124;
 
   return (
-      <TabTransitionView style={styles.container}>
+      <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
         <AmbientBackground />
 
         {/* Safe-area top scrim */}
@@ -657,7 +666,8 @@ export default function ProfileScreen({ navigation }: any) {
           pointerEvents="none"
         />
 
-        <ScrollView
+        <Animated.ScrollView
+          style={{ flex: 1, transform: [{ translateX: animBg }] }}
           contentContainerStyle={[
             styles.scrollContent,
             {
@@ -671,7 +681,7 @@ export default function ProfileScreen({ navigation }: any) {
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <MotionSection index={0} style={styles.headerContainer}>
+          <Animated.View style={[styles.headerContainer, getEntranceStyle(animHeader, 10)]}>
           <View style={styles.headerTextCol}>
             <Text
               style={[styles.title, { color: COLORS.textPrimary }]}
@@ -702,14 +712,14 @@ export default function ProfileScreen({ navigation }: any) {
               />
             </Animated.View>
           </TouchableOpacity>
-        </MotionSection>
+        </Animated.View>
 
-        <MotionSection
-          index={1}
+        <Animated.View
           style={[
             styles.idCard,
             CARD_SHADOW,
             { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+            getEntranceStyle(animIdCard, 12),
           ]}
         >
           <View style={styles.idCardLeft}>
@@ -755,9 +765,9 @@ export default function ProfileScreen({ navigation }: any) {
               color={isDark ? COLORS.textPrimary : COLORS.primaryAccent}
             />
           </TouchableOpacity>
-        </MotionSection>
+        </Animated.View>
 
-        <MotionSection index={2} style={styles.section}>
+        <Animated.View style={[styles.section, getEntranceStyle(animStats, 12)]}>
           <View
             style={[
               styles.statsRow,
@@ -811,9 +821,9 @@ export default function ProfileScreen({ navigation }: any) {
               </Text>
             </View>
           </View>
-        </MotionSection>
+        </Animated.View>
 
-        <MotionSection index={3} style={styles.section}>
+        <Animated.View style={[styles.section, getEntranceStyle(animToolkit, 14)]}>
           <Text
             style={[styles.sectionTitle, { color: COLORS.textPrimary }]}
             maxFontSizeMultiplier={1.25}
@@ -922,9 +932,9 @@ export default function ProfileScreen({ navigation }: any) {
               </Text>
             </View>
           </TactilePress>
-        </MotionSection>
+        </Animated.View>
 
-        <MotionSection index={4} style={styles.section}>
+        <Animated.View style={[styles.section, getEntranceStyle(animSettings, 14)]}>
           <Text
             style={[styles.sectionTitle, { color: COLORS.textPrimary }]}
             maxFontSizeMultiplier={1.25}
@@ -1122,9 +1132,9 @@ export default function ProfileScreen({ navigation }: any) {
               />
             </TactilePress>
           </View>
-        </MotionSection>
+        </Animated.View>
 
-        <MotionSection index={5} style={styles.eraseBtnContainer}>
+        <Animated.View style={[styles.eraseBtnContainer, getEntranceStyle(animErase, 14)]}>
           {isDemoToolsAllowed() && (
             <TouchableOpacity
               onPress={() => (demoMode ? handleExitDemoMode() : setShowAdvancedSampleModal(true))}
@@ -1157,8 +1167,8 @@ export default function ProfileScreen({ navigation }: any) {
               Erase all app data
             </Text>
           </TouchableOpacity>
-        </MotionSection>
-      </ScrollView>
+        </Animated.View>
+      </Animated.ScrollView>
 
       <SpringModal
         visible={showDeleteDayModal}
@@ -1781,7 +1791,7 @@ export default function ProfileScreen({ navigation }: any) {
           <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>Got it</Text>
         </TouchableOpacity>
       </SpringModal>
-    </TabTransitionView>
+    </LinearGradient>
   );
 }
 
