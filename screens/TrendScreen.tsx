@@ -52,7 +52,6 @@ import { loadActiveCheckins, saveActiveCheckins } from '../utils/demoData';
 import { getPrivacyConsent } from '../utils/privacyConsent';
 import { deleteManagedPhotoFile } from '../utils/photoStorage';
 import { useResponsiveLayout } from '../utils/responsive';
-import { triggerSelectionHaptic } from '../utils/haptics';
 
 const ANALYTICS_PERIODS: { key: AnalyticsPeriod; label: string }[] = [
   { key: '7d', label: '7d' },
@@ -824,7 +823,6 @@ export default function TrendScreen() {
                     label={p.label}
                     active={active}
                     onPress={() => {
-                      triggerSelectionHaptic();
                       setAnalyticsPeriod(p.key);
                     }}
                     activeBg={COLORS.accentElectricBlue}
@@ -1061,7 +1059,6 @@ export default function TrendScreen() {
                   <TouchableOpacity
                     key={mf.key}
                     onPress={() => {
-                      triggerSelectionHaptic();
                       configureSmoothLayout(reduceMotion, 220);
                       setMoodFilter(mf.key);
                     }}
@@ -1099,7 +1096,6 @@ export default function TrendScreen() {
                   <TouchableOpacity
                     key={df.key}
                     onPress={() => {
-                      triggerSelectionHaptic();
                       setDateFilter(df.key);
                     }}
                     style={[

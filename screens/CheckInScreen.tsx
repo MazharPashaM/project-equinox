@@ -477,7 +477,6 @@ export default function CheckInScreen({ navigation, route }: any) {
 
   const toggleSelection = useCallback(
     (id: string, setList: React.Dispatch<React.SetStateAction<string[]>>) => {
-      triggerSelectionHaptic();
       setList((previous) => {
         if (previous.includes(id)) return previous.filter((item) => item !== id);
         if (previous.length < 10) return [...previous, id];
