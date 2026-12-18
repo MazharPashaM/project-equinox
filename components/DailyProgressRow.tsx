@@ -43,6 +43,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
       (data.breathingSessionsToday > 0 ? 0.5 : 0);
 
   useEffect(() => {
+    if (trackWidth <= 0 || !data.isLoaded) return;
     if (reduceMotion) {
       progressAnim.setValue(targetProgress);
       return;
@@ -53,7 +54,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [targetProgress, reduceMotion, progressAnim]);
+  }, [targetProgress, trackWidth, data.isLoaded, reduceMotion, progressAnim]);
 
   useEffect(() => {
     if (reduceMotion || targetProgress <= 0) {
@@ -323,7 +324,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
                   {
                     translateX: progressAnim.interpolate({
                       inputRange: [0, 1],
-                      outputRange: [-5, Math.max(0, trackWidth - 10)],
+                      outputRange: [-6, Math.max(0, trackWidth - 6)],
                     }),
                   },
                 ],

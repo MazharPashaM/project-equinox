@@ -22,7 +22,13 @@ import Reanimated, {
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, useTheme, AmbientBackground } from '../theme';
 import { trackTrialAction } from '../utils/trialTelemetry';
-import { getSensitiveItem, setSensitiveItem } from '../utils/secureStorage';
+import {
+  SENSITIVE_STORAGE_KEYS,
+  getSensitiveItem,
+  getSensitiveJson,
+  setSensitiveItem,
+  setSensitiveJson,
+} from '../utils/secureStorage';
 import { useResponsiveLayout } from '../utils/responsive';
 import {
   triggerImpactHaptic,
@@ -48,14 +54,21 @@ const PHASES = [
 const CYCLE_TOTAL = PHASES.reduce((sum, p) => sum + p.duration, 0);
 const DAILY_BREATHE_KEY = 'equinox_daily_breathe_count';
 
+const getLocalDateKey = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return year + '-' + month + '-' + day;
+};
+
 export default function BreatheScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height, contentMaxWidth } = useResponsiveLayout();
   const circleSize = Math.min(210, Math.round(width * 0.54), Math.round(height * 0.28));
 
-  const [selectedSeconds, setSelectedSeconds] = useState(120);
-  const [timeLeft, setTimeLeft] = useState(120);
+  const [selectedSeconds, setSelectedSeconds] = useState(60);
+  const [timeLeft, setTimeLeft] = useState(60);
   const [isRunning, setIsRunning] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -175,6 +188,17 @@ export default function BreatheScreen({ navigation }: any) {
           if (!completedSessionRef.current) {
             completedSessionRef.current = true;
             triggerSuccessHaptic();
+            const todayKey = getLocalDateKey();
+            getSensitiveJson<Record<string, number>>(SENSITIVE_STORAGE_KEYS.BREATHE_HISTORY, {})
+              .then((history) => {
+                const safeHistory = history && typeof history === 'object' ? history : {};
+                const prevToday = Number(safeHistory[todayKey]) || 0;
+                return setSensitiveJson(SENSITIVE_STORAGE_KEYS.BREATHE_HISTORY, {
+                  ...safeHistory,
+                  [todayKey]: prevToday + 1,
+                });
+              })
+              .catch(() => {});
             getSensitiveItem(DAILY_BREATHE_KEY)
               .then((raw) => {
                 const count = raw ? parseInt(raw, 10) || 0 : 0;
