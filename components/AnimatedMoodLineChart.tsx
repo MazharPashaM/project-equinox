@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { ScrollView, View } from 'react-native';
 import Svg, {
   Circle,
   Line,
@@ -9,10 +9,12 @@ import Svg, {
 import Animated, {
   SharedValue,
   useAnimatedProps,
+  useSharedValue,
 } from 'react-native-reanimated';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const AnimatedLine = Animated.createAnimatedComponent(Line);
 
 export interface MoodChartPoint {
   label: string;
@@ -21,7 +23,7 @@ export interface MoodChartPoint {
 
 interface AnimatedMoodLineChartProps {
   points: MoodChartPoint[];
-  width: number;
+  viewportWidth: number;
   height?: number;
   lineColor: string;
   dotStrokeColor: string;
@@ -29,31 +31,40 @@ interface AnimatedMoodLineChartProps {
   gridColor: string;
   labelColor: string;
   revealProgress: SharedValue<number>;
+  onPinchActiveChange?: (pinching: boolean) => void;
 }
 
 interface PointDotProps {
-  cx: number;
+  index: number;
+  count: number;
   cy: number;
-  xRatio: number;
+  padX: number;
+  baseStep: number;
   fillColor: string;
   strokeColor: string;
   revealProgress: SharedValue<number>;
+  zoomSV: SharedValue<number>;
 }
 
 function AnimatedPointDot({
-  cx,
+  index,
+  count,
   cy,
-  xRatio,
+  padX,
+  baseStep,
   fillColor,
   strokeColor,
   revealProgress,
+  zoomSV,
 }: PointDotProps) {
   const animatedProps = useAnimatedProps(() => {
+    const cx = count <= 1 ? padX + baseStep / 2 : padX + index * baseStep * zoomSV.value;
+    const xRatio = count > 1 ? index / (count - 1) : 0;
     const startAt = xRatio * 0.82;
     const localT = Math.min(1, Math.max(0, (revealProgress.value - startAt) / 0.18));
-    // Subtle cubic ease-out pop from 0 -> 4.5
     const eased = 1 - Math.pow(1 - localT, 3);
     return {
+      cx,
       r: 4.5 * eased,
       strokeWidth: eased > 0.05 ? 2 : 0,
       opacity: eased > 0.02 ? 1 : 0,
@@ -62,7 +73,6 @@ function AnimatedPointDot({
 
   return (
     <AnimatedCircle
-      cx={cx}
       cy={cy}
       fill={fillColor}
       stroke={strokeColor}
@@ -71,152 +81,289 @@ function AnimatedPointDot({
   );
 }
 
+interface GuideLineProps {
+  index: number;
+  count: number;
+  padTop: number;
+  plotH: number;
+  padX: number;
+  baseStep: number;
+  gridColor: string;
+  zoomSV: SharedValue<number>;
+}
+
+function AnimatedGuideLine({
+  index,
+  count,
+  padTop,
+  plotH,
+  padX,
+  baseStep,
+  gridColor,
+  zoomSV,
+}: GuideLineProps) {
+  const animatedProps = useAnimatedProps(() => {
+    const x = count <= 1 ? padX + baseStep / 2 : padX + index * baseStep * zoomSV.value;
+    return {
+      x1: x,
+      x2: x,
+    };
+  });
+
+  return (
+    <AnimatedLine
+      y1={padTop}
+      y2={padTop + plotH}
+      stroke={gridColor}
+      strokeWidth={1}
+      animatedProps={animatedProps}
+    />
+  );
+}
+
+function splitDateTimeLabel(raw: string): { dateLine: string; timeLine: string } {
+  const match = raw.trim().match(/^([A-Za-z]+\s+\d+)\s+(.+)$/);
+  if (match) {
+    return { dateLine: match[1], timeLine: match[2] };
+  }
+  return { dateLine: raw, timeLine: '' };
+}
+
 export default function AnimatedMoodLineChart({
   points,
-  width,
-  height = 166,
+  viewportWidth,
+  height = 176,
   lineColor,
   dotStrokeColor,
   dotFillColor,
   gridColor,
   labelColor,
   revealProgress,
+  onPinchActiveChange,
 }: AnimatedMoodLineChartProps) {
   const padTop = 14;
-  const padBottom = 28;
+  const padBottom = 38;
   const padX = 24;
   const plotH = Math.max(1, height - padTop - padBottom);
-  const plotW = Math.max(1, width - padX * 2);
 
-  const { coords, pathD, pathLength } = useMemo(() => {
-    if (points.length === 0) {
-      return { coords: [], pathD: '', pathLength: 1 };
-    }
+  const [settledZoom, setSettledZoom] = useState(1);
+  const [isPinching, setIsPinching] = useState(false);
+  const zoomSV = useSharedValue(1);
+  const pinchStartDistRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef(1);
 
-    const mapped = points.map((pt, idx) => {
+  const baseStep = useMemo(() => {
+    if (points.length <= 1) return Math.max(1, viewportWidth - padX * 2);
+    return Math.max(76, (viewportWidth - padX * 2) / (points.length - 1));
+  }, [points.length, viewportWidth]);
+
+  const svgWidth = useMemo(() => {
+    if (points.length <= 1) return viewportWidth;
+    return Math.max(
+      viewportWidth,
+      Math.round(padX * 2 + (points.length - 1) * baseStep * settledZoom)
+    );
+  }, [points.length, viewportWidth, baseStep, settledZoom]);
+
+  const ys = useMemo(() => {
+    return points.map((pt) => {
       const clampedMood = Math.min(5, Math.max(1, pt.averageMood));
-      const x =
-        points.length === 1
-          ? padX + plotW / 2
-          : padX + (idx / (points.length - 1)) * plotW;
-      const y = padTop + ((5 - clampedMood) / 4) * plotH;
-      return { x, y, label: pt.label };
+      return padTop + ((5 - clampedMood) / 4) * plotH;
     });
+  }, [points, plotH]);
 
-    if (mapped.length === 1) {
-      return { coords: mapped, pathD: '', pathLength: 1 };
+  const parsedLabels = useMemo(
+    () => points.map((pt) => splitDateTimeLabel(pt.label)),
+    [points]
+  );
+
+  const lineAnimatedProps = useAnimatedProps(() => {
+    if (ys.length <= 1) {
+      return {
+        d: '',
+        strokeDasharray: '1 1',
+        strokeDashoffset: 0,
+      };
     }
 
-    let d = `M ${mapped[0].x.toFixed(2)} ${mapped[0].y.toFixed(2)}`;
+    const step = baseStep * zoomSV.value;
+    let d = `M ${padX.toFixed(2)} ${ys[0].toFixed(2)}`;
     let totalLen = 0;
 
-    for (let i = 1; i < mapped.length; i++) {
-      const prev = mapped[i - 1];
-      const curr = mapped[i];
-      const segDist = Math.hypot(curr.x - prev.x, curr.y - prev.y);
-      totalLen += segDist;
+    for (let i = 1; i < ys.length; i++) {
+      const prevX = padX + (i - 1) * step;
+      const prevY = ys[i - 1];
+      const currX = padX + i * step;
+      const currY = ys[i];
+      totalLen += Math.hypot(currX - prevX, currY - prevY);
 
-      if (mapped.length > 2) {
-        const ctrlX = (prev.x + curr.x) / 2;
-        d += ` C ${ctrlX.toFixed(2)} ${prev.y.toFixed(2)}, ${ctrlX.toFixed(2)} ${curr.y.toFixed(2)}, ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`;
+      if (ys.length > 2) {
+        const ctrlX = (prevX + currX) / 2;
+        d += ` C ${ctrlX.toFixed(2)} ${prevY.toFixed(2)}, ${ctrlX.toFixed(2)} ${currY.toFixed(2)}, ${currX.toFixed(2)} ${currY.toFixed(2)}`;
       } else {
-        d += ` L ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`;
+        d += ` L ${currX.toFixed(2)} ${currY.toFixed(2)}`;
       }
     }
 
+    const len = Math.max(1, Math.ceil(totalLen * 1.15));
+    const dashOffset = len * (1 - Math.min(1, Math.max(0, revealProgress.value)));
     return {
-      coords: mapped,
-      pathD: d,
-      pathLength: Math.max(1, Math.ceil(totalLen * 1.15)),
-    };
-  }, [points, plotW, plotH]);
-
-  const lineAnimatedProps = useAnimatedProps(() => {
-    const dashOffset = pathLength * (1 - Math.min(1, Math.max(0, revealProgress.value)));
-    return {
+      d,
+      strokeDasharray: `${len} ${len}`,
       strokeDashoffset: dashOffset,
     };
   });
 
+  const handleTouchStart = (e: any) => {
+    const touches = e.nativeEvent?.touches;
+    if (touches && touches.length === 2) {
+      const dx = touches[0].pageX - touches[1].pageX;
+      const dy = touches[0].pageY - touches[1].pageY;
+      pinchStartDistRef.current = Math.hypot(dx, dy);
+      pinchStartZoomRef.current = zoomSV.value;
+      setIsPinching(true);
+      onPinchActiveChange?.(true);
+    }
+  };
+
+  const handleTouchMove = (e: any) => {
+    const touches = e.nativeEvent?.touches;
+    if (touches && touches.length === 2 && pinchStartDistRef.current) {
+      const dx = touches[0].pageX - touches[1].pageX;
+      const dy = touches[0].pageY - touches[1].pageY;
+      const dist = Math.hypot(dx, dy);
+      const ratio = dist / Math.max(1, pinchStartDistRef.current);
+      zoomSV.value = Math.min(1.8, Math.max(0.32, pinchStartZoomRef.current * ratio));
+    }
+  };
+
+  const handleTouchEnd = (e: any) => {
+    const touches = e.nativeEvent?.touches;
+    if (!touches || touches.length < 2) {
+      if (pinchStartDistRef.current !== null) {
+        pinchStartDistRef.current = null;
+        setSettledZoom(zoomSV.value);
+      }
+      if (isPinching) {
+        setIsPinching(false);
+        onPinchActiveChange?.(false);
+      }
+    }
+  };
+
   const gridLevels = [5, 4, 3, 2, 1];
-  const pointSpacing = coords.length > 1 ? plotW / (coords.length - 1) : plotW;
-  const labelStep = Math.max(1, Math.ceil(54 / Math.max(1, pointSpacing)));
+  const currentStep = baseStep * settledZoom;
+  const labelStep = Math.max(1, Math.ceil(68 / Math.max(1, currentStep)));
 
   return (
-    <View style={{ width, height }}>
-      <Svg width={width} height={height}>
-        {/* Stationary horizontal grid lines */}
-        {gridLevels.map((lvl) => {
-          const y = padTop + ((5 - lvl) / 4) * plotH;
-          return (
-            <Line
-              key={'h-' + lvl}
-              x1={padX}
-              y1={y}
-              x2={width - padX}
-              y2={y}
-              stroke={gridColor}
-              strokeWidth={1}
-            />
-          );
-        })}
-
-        {/* Stationary vertical guide lines & X-axis labels (auto-thinned when compressed) */}
-        {coords.map((pt, idx) => {
-          const showLabel = idx % labelStep === 0 || idx === coords.length - 1;
-          return (
-            <React.Fragment key={'v-' + idx}>
+    <ScrollView
+      horizontal
+      scrollEnabled={!isPinching}
+      showsHorizontalScrollIndicator={false}
+      style={{ flex: 1 }}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+    >
+      <View style={{ width: svgWidth, height }}>
+        <Svg width={svgWidth} height={height}>
+          {/* Stationary horizontal grid lines */}
+          {gridLevels.map((lvl) => {
+            const y = padTop + ((5 - lvl) / 4) * plotH;
+            return (
               <Line
-                x1={pt.x}
-                y1={padTop}
-                x2={pt.x}
-                y2={padTop + plotH}
+                key={'h-' + lvl}
+                x1={padX}
+                y1={y}
+                x2={svgWidth - padX}
+                y2={y}
                 stroke={gridColor}
                 strokeWidth={1}
               />
-              {showLabel && (
+            );
+          })}
+
+          {/* Vertical guide lines (real-time UI-thread X updates) */}
+          {points.map((_, idx) => (
+            <AnimatedGuideLine
+              key={'v-' + idx}
+              index={idx}
+              count={points.length}
+              padTop={padTop}
+              plotH={plotH}
+              padX={padX}
+              baseStep={baseStep}
+              gridColor={gridColor}
+              zoomSV={zoomSV}
+            />
+          ))}
+
+          {/* Two-line stacked Date + Time X-axis labels */}
+          {parsedLabels.map((lbl, idx) => {
+            const showLabel = idx % labelStep === 0 || idx === parsedLabels.length - 1;
+            if (!showLabel) return null;
+            const x =
+              points.length <= 1
+                ? padX + baseStep / 2
+                : padX + idx * baseStep * settledZoom;
+            return (
+              <React.Fragment key={'lbl-' + idx}>
                 <SvgText
-                  x={pt.x}
-                  y={height - 8}
+                  x={x}
+                  y={height - 20}
                   fill={labelColor}
                   fontSize={10}
-                  fontFamily="Manrope_600SemiBold"
+                  fontFamily="Manrope_700Bold"
                   textAnchor="middle"
                 >
-                  {pt.label}
+                  {lbl.dateLine}
                 </SvgText>
-              )}
-            </React.Fragment>
-          );
-        })}
+                {lbl.timeLine.length > 0 && (
+                  <SvgText
+                    x={x}
+                    y={height - 7}
+                    fill={labelColor}
+                    fontSize={9}
+                    fontFamily="Manrope_500Medium"
+                    textAnchor="middle"
+                  >
+                    {lbl.timeLine}
+                  </SvgText>
+                )}
+              </React.Fragment>
+            );
+          })}
 
-        {/* Animated graph line drawing left to right */}
-        {pathD.length > 0 && (
-          <AnimatedPath
-            d={pathD}
-            fill="none"
-            stroke={lineColor}
-            strokeWidth={3}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeDasharray={`${pathLength} ${pathLength}`}
-            animatedProps={lineAnimatedProps}
-          />
-        )}
+          {/* Animated graph line drawing left to right */}
+          {points.length > 1 && (
+            <AnimatedPath
+              fill="none"
+              stroke={lineColor}
+              strokeWidth={3}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              animatedProps={lineAnimatedProps}
+            />
+          )}
 
-        {/* Animated data points scaling from small -> original size */}
-        {coords.map((pt, idx) => (
-          <AnimatedPointDot
-            key={'dot-' + idx}
-            cx={pt.x}
-            cy={pt.y}
-            xRatio={coords.length > 1 ? idx / (coords.length - 1) : 0}
-            fillColor={dotFillColor}
-            strokeColor={dotStrokeColor}
-            revealProgress={revealProgress}
-          />
-        ))}
-      </Svg>
-    </View>
+          {/* Animated data points scaling small -> original size */}
+          {ys.map((cy, idx) => (
+            <AnimatedPointDot
+              key={'dot-' + idx}
+              index={idx}
+              count={points.length}
+              cy={cy}
+              padX={padX}
+              baseStep={baseStep}
+              fillColor={dotFillColor}
+              strokeColor={dotStrokeColor}
+              revealProgress={revealProgress}
+              zoomSV={zoomSV}
+            />
+          ))}
+        </Svg>
+      </View>
+    </ScrollView>
   );
 }
