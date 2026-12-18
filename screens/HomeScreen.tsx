@@ -706,65 +706,6 @@ export default function HomeScreen({ navigation }: any) {
             </Animated.View>
           )}
 
-          {progressData.isLoaded && progressData.moodCompletedToday && (
-            <Animated.View style={[styles.sectionGap, getEntranceStyle(animCheckIn, 14)]}>
-              <PressableCard
-                onPress={() => navigation.navigate('Trend')}
-                reduceMotion={reduceMotion}
-                accessibilityLabel="Today’s Check-in Complete. View your mood insights."
-                accessibilityHint="Opens the Trends and Insights tab"
-              >
-                <LinearGradient
-                  colors={COLORS.cardGradient}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={[
-                    styles.primaryCard,
-                    CARD_SHADOW,
-                    { borderColor: COLORS.cardGlowBorder },
-                  ]}
-                >
-                  <View style={styles.primaryCardRow}>
-                    <View
-                      style={[
-                        styles.primaryIconContainer,
-                        {
-                          backgroundColor: COLORS.accentSoft,
-                          borderColor: COLORS.accentSoftBorder,
-                        },
-                      ]}
-                    >
-                      <Feather name="trending-up" size={22} color={COLORS.primaryAccent} />
-                    </View>
-
-                    <View style={styles.primaryTextCol}>
-                      <Text
-                        style={[styles.primaryTitle, { color: COLORS.textPrimary }]}
-                        maxFontSizeMultiplier={1.25}
-                      >
-                        View Today’s Insights
-                      </Text>
-                      <Text
-                        style={[styles.primaryDesc, { color: COLORS.textSecondary }]}
-                        maxFontSizeMultiplier={1.25}
-                      >
-                        {progressData.todayMoodLabel
-                          ? `Logged "${progressData.todayMoodLabel}" today · Explore patterns`
-                          : 'Today’s check-in is saved · Explore patterns'}
-                      </Text>
-                    </View>
-
-                    <Feather
-                      name="chevron-right"
-                      size={22}
-                      color={isDark ? COLORS.textPrimary : COLORS.primaryAccent}
-                    />
-                  </View>
-                </LinearGradient>
-              </PressableCard>
-            </Animated.View>
-          )}
-
           {progressData.isLoaded && needsGentleSupport && (
             <Animated.View style={[styles.sectionGap, getEntranceStyle(animCheckIn, 14)]}>
               <PressableCard
