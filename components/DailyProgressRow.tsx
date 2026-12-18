@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, AccessibilityInfo } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, FontAwesome5 } from '@expo/vector-icons';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
 import Reanimated, {
   Easing as ReanimatedEasing,
   cancelAnimation,
@@ -34,6 +35,7 @@ interface DailyProgressRowProps {
 
 export default function DailyProgressRow({ data }: DailyProgressRowProps) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
+  const isFocused = useIsFocused();
   const progressSV = useSharedValue(0);
   const wavePhase = useSharedValue(0);
   const [trackWidth, setTrackWidth] = useState(0);
@@ -57,19 +59,20 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
       (data.breathingSessionsToday > 0 ? 0.5 : 0);
 
   useEffect(() => {
-    if (trackWidth <= 0 || !data.isLoaded) return;
+    if (!isFocused || trackWidth <= 0 || !data.isLoaded) return;
     if (reduceMotion) {
       progressSV.value = targetProgress;
       return;
     }
+    progressSV.value = 0;
     progressSV.value = withTiming(targetProgress, {
-      duration: 820,
+      duration: 850,
       easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
     });
-  }, [targetProgress, trackWidth, data.isLoaded, reduceMotion, progressSV]);
+  }, [isFocused, targetProgress, trackWidth, data.isLoaded, reduceMotion, progressSV]);
 
   useEffect(() => {
-    if (reduceMotion || targetProgress <= 0) {
+    if (!isFocused || reduceMotion || targetProgress <= 0) {
       cancelAnimation(wavePhase);
       wavePhase.value = 0;
       return;
@@ -84,7 +87,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
       false
     );
     return () => cancelAnimation(wavePhase);
-  }, [reduceMotion, targetProgress, wavePhase]);
+  }, [isFocused, reduceMotion, targetProgress, wavePhase]);
 
   const buildWavePath = (fillX: number, phase: number, isReduced: boolean) => {
     'worklet';
@@ -93,23 +96,25 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
     const topY = SVG_PAD_Y;
     const bottomY = SVG_PAD_Y + TRACK_HEIGHT;
     const midY = SVG_PAD_Y + TRACK_HEIGHT / 2;
-    const waveAmp = isReduced ? 0 : 0.9;
-    const edgeAmp = isReduced ? 0 : 2.6;
+    const waveAmp = isReduced ? 0 : 0.75;
+    const edgeAmp = isReduced ? 0 : 2.2;
 
-    // Gentle traveling surface wave along the top edge
-    const steps = 6;
+    // Smooth Bezier top surface wave
+    const q1x = fillX * 0.25;
+    const q2x = fillX * 0.5;
+    const q3x = fillX * 0.75;
+    const y1 = topY + Math.sin(phase + 0.8) * waveAmp;
+    const y2 = topY + Math.sin(phase + 2.2) * waveAmp;
+    const y3 = topY + Math.sin(phase + 3.6) * waveAmp;
+
     let d = `M 0 ${topY}`;
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps;
-      const x = fillX * t;
-      const y = topY + Math.sin(phase + t * Math.PI * 2.2) * waveAmp;
-      d += ` L ${x.toFixed(2)} ${y.toFixed(2)}`;
-    }
+    d += ` Q ${q1x.toFixed(2)} ${y1.toFixed(2)} ${q2x.toFixed(2)} ${y2.toFixed(2)}`;
+    d += ` Q ${q3x.toFixed(2)} ${y3.toFixed(2)} ${fillX.toFixed(2)} ${topY}`;
 
-    // Fluid vertical sine-wave leading edge
+    // Smooth rounded liquid-wave leading edge
     const crest1X = Math.max(0, fillX + Math.sin(phase) * edgeAmp);
     const crest2X = Math.max(0, fillX - Math.sin(phase + 1.35) * edgeAmp);
-    const bottomEdgeX = Math.max(0, fillX + Math.sin(phase + 2.4) * (edgeAmp * 0.65));
+    const bottomEdgeX = Math.max(0, fillX + Math.sin(phase + 2.4) * (edgeAmp * 0.6));
 
     d += ` Q ${crest1X.toFixed(2)} ${(topY + TRACK_HEIGHT * 0.25).toFixed(2)} ${fillX.toFixed(2)} ${midY.toFixed(2)}`;
     d += ` Q ${crest2X.toFixed(2)} ${(topY + TRACK_HEIGHT * 0.75).toFixed(2)} ${bottomEdgeX.toFixed(2)} ${bottomY}`;
@@ -336,31 +341,58 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
             style={styles.waveSvg}
             pointerEvents="none"
           >
-            {/* Soft outer luminous bloom */}
-            <AnimatedPath
-              animatedProps={waveAnimatedProps}
-              fill={activeColor}
-              fillOpacity={0.28}
-              stroke={activeColor}
-              strokeWidth={5}
-              strokeOpacity={0.22}
-              strokeLinejoin="round"
-            />
-            {/* Crisp wavy liquid fill */}
-            <AnimatedPath
-              animatedProps={waveAnimatedProps}
-              fill={activeColor}
-            />
+            <Defs>
+              <ClipPath id="dailyTrackClip">
+                <Rect
+                  x={0}
+                  y={SVG_PAD_Y}
+                  width={trackWidth}
+                  height={TRACK_HEIGHT}
+                  rx={TRACK_HEIGHT / 2}
+                  ry={TRACK_HEIGHT / 2}
+                />
+              </ClipPath>
+            </Defs>
+
+            <G clipPath="url(#dailyTrackClip)">
+              {/* Soft outer luminous bloom */}
+              <AnimatedPath
+                animatedProps={waveAnimatedProps}
+                fill={activeColor}
+                fillOpacity={0.28}
+                stroke={activeColor}
+                strokeWidth={5}
+                strokeOpacity={0.22}
+                strokeLinejoin="round"
+              />
+              {/* Crisp wavy liquid fill */}
+              <AnimatedPath
+                animatedProps={waveAnimatedProps}
+                fill={activeColor}
+              />
+            </G>
           </Svg>
         )}
 
-        {/* 50% midpoint milestone divider */}
+        {/* Redesigned 50% milestone step node */}
         <View
           style={[
-            styles.milestoneTick,
-            { backgroundColor: COLORS.surfaceCard },
+            styles.stepNode,
+            {
+              backgroundColor:
+                targetProgress >= 0.5
+                  ? activeColor
+                  : isDark
+                    ? '#16284F'
+                    : COLORS.surfaceCard,
+              borderColor: COLORS.surfaceCard,
+            },
           ]}
-        />
+        >
+          {targetProgress >= 0.5 && (
+            <Feather name="check" size={9} color="#FFFFFF" />
+          )}
+        </View>
       </View>
     </LinearGradient>
   );
@@ -387,13 +419,16 @@ const styles = StyleSheet.create({
     top: -SVG_PAD_Y,
     left: 0,
   },
-  milestoneTick: {
+  stepNode: {
     position: 'absolute',
     left: '50%',
-    width: 2,
-    height: TRACK_HEIGHT,
-    marginLeft: -1,
-    opacity: 0.75,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    marginLeft: -8,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerRow: {
     flexDirection: 'row',
