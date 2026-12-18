@@ -22,6 +22,12 @@ import MoodDonutChart from '../components/MoodDonutChart';
 import EntryDetailModal from '../components/EntryDetailModal';
 import AnimatedCountUp from '../components/AnimatedCountUp';
 import { configureSmoothLayout } from '../utils/layoutAnimation';
+import { MOTION_DURATION, REANIMATED_EASING } from '../utils/motion';
+import Reanimated, {
+  useAnimatedStyle as useReanimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { SkeletonBox, SkeletonText, TrendScreenSkeleton } from '../components/Skeleton';
 import {
   AnalyticsPeriod,
@@ -368,6 +374,7 @@ export default function TrendScreen() {
   const animRecords = useRef(new Animated.Value(1)).current;
 
   const datasetShiftAnim = useRef(new Animated.Value(1)).current;
+  const chartSweepProgress = useSharedValue(1);
   const isFirstDatasetRender = useRef(true);
   const chartScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
@@ -403,10 +410,16 @@ export default function TrendScreen() {
       if (reduceMotion) {
         slideAnim.setValue(0);
         entranceAnims.forEach((a) => a.setValue(1));
+        chartSweepProgress.value = 1;
       } else {
         const startX = globalNavDirection === 'right' ? width * 0.05 : -width * 0.05;
         slideAnim.setValue(startX);
         entranceAnims.forEach((a) => a.setValue(0));
+        chartSweepProgress.value = 0;
+        chartSweepProgress.value = withTiming(1, {
+          duration: MOTION_DURATION.deliberate,
+          easing: REANIMATED_EASING.standardOut,
+        });
 
         Animated.parallel([
           Animated.timing(slideAnim, {
@@ -444,6 +457,7 @@ export default function TrendScreen() {
       animAi,
       animChart,
       animRecords,
+      chartSweepProgress,
     ])
   );
 
@@ -465,8 +479,15 @@ export default function TrendScreen() {
 
     if (reduceMotion) {
       datasetShiftAnim.setValue(1);
+      chartSweepProgress.value = 1;
       return;
     }
+
+    chartSweepProgress.value = 0;
+    chartSweepProgress.value = withTiming(1, {
+      duration: MOTION_DURATION.deliberate,
+      easing: REANIMATED_EASING.standardOut,
+    });
 
     datasetShiftAnim.stopAnimation();
     Animated.sequence([
@@ -483,7 +504,7 @@ export default function TrendScreen() {
         useNativeDriver: true,
       }),
     ]).start();
-  }, [analyticsPeriod, allRecords.length, reduceMotion, datasetShiftAnim]);
+  }, [analyticsPeriod, allRecords.length, reduceMotion, datasetShiftAnim, chartSweepProgress]);
 
   const runAiSummary = useCallback(
     async (force = false) => {
@@ -660,6 +681,14 @@ export default function TrendScreen() {
       },
     ],
   });
+
+  const chartWidth = Math.max(width - 96, timeSeries.length * 88);
+  const chartMaskStyle = useReanimatedStyle(() => ({
+    transform: [{ translateX: -(1 - chartSweepProgress.value) * chartWidth }],
+  }));
+  const chartCounterShiftStyle = useReanimatedStyle(() => ({
+    transform: [{ translateX: (1 - chartSweepProgress.value) * chartWidth }],
+  }));
 
   const isSelectionMode = selectedForDelete.length > 0;
   const chartLineColor = isDark ? '25, 207, 240' : '8, 126, 245';
@@ -847,46 +876,52 @@ export default function TrendScreen() {
                     showsHorizontalScrollIndicator={false}
                     style={{ flex: 1 }}
                   >
-                    <LineChart
-                      data={{
-                        labels: timeSeries.map((pt) => pt.label),
-                        datasets: [
-                          { data: timeSeries.map((pt) => pt.averageMood) },
-                          { data: [1], withDots: false, color: () => 'transparent' },
-                          { data: [5], withDots: false, color: () => 'transparent' },
-                        ],
-                      }}
-                      width={Math.max(width - 96, timeSeries.length * 88)}
-                      height={166}
-                      yAxisLabel=""
-                      yAxisSuffix=""
-                      yAxisInterval={1}
-                      segments={4}
-                      withHorizontalLabels={false}
-                      withVerticalLabels={true}
-                      chartConfig={{
-                        backgroundColor: 'transparent',
-                        backgroundGradientFromOpacity: 0,
-                        backgroundGradientToOpacity: 0,
-                        decimalPlaces: 1,
-                        color: (opacity = 1) =>
-                          'rgba(' + chartLineColor + ', ' + opacity + ')',
-                        labelColor: (opacity = 1) =>
-                          'rgba(' + chartLabelColor + ', ' + opacity + ')',
-                        propsForDots: {
-                          r: '4',
-                          strokeWidth: '2',
-                          stroke: COLORS.accentAmber,
-                        },
-                        propsForBackgroundLines: {
-                          stroke: isDark ? COLORS.border : 'rgba(8, 126, 245, 0.10)',
-                          strokeDasharray: '',
-                        },
-                        propsForLabels: { fontSize: 10 },
-                      }}
-                      bezier={timeSeries.length > 2}
-                      style={{ paddingTop: 8, marginLeft: -36 }}
-                    />
+                    <View style={{ width: chartWidth, overflow: 'hidden' }}>
+                      <Reanimated.View style={[{ width: chartWidth, overflow: 'hidden' }, chartMaskStyle]}>
+                        <Reanimated.View style={chartCounterShiftStyle}>
+                          <LineChart
+                            data={{
+                              labels: timeSeries.map((pt) => pt.label),
+                              datasets: [
+                                { data: timeSeries.map((pt) => pt.averageMood) },
+                                { data: [1], withDots: false, color: () => 'transparent' },
+                                { data: [5], withDots: false, color: () => 'transparent' },
+                              ],
+                            }}
+                            width={chartWidth}
+                            height={166}
+                            yAxisLabel=""
+                            yAxisSuffix=""
+                            yAxisInterval={1}
+                            segments={4}
+                            withHorizontalLabels={false}
+                            withVerticalLabels={true}
+                            chartConfig={{
+                              backgroundColor: 'transparent',
+                              backgroundGradientFromOpacity: 0,
+                              backgroundGradientToOpacity: 0,
+                              decimalPlaces: 1,
+                              color: (opacity = 1) =>
+                                'rgba(' + chartLineColor + ', ' + opacity + ')',
+                              labelColor: (opacity = 1) =>
+                                'rgba(' + chartLabelColor + ', ' + opacity + ')',
+                              propsForDots: {
+                                r: '4',
+                                strokeWidth: '2',
+                                stroke: COLORS.accentAmber,
+                              },
+                              propsForBackgroundLines: {
+                                stroke: isDark ? COLORS.border : 'rgba(8, 126, 245, 0.10)',
+                                strokeDasharray: '',
+                              },
+                              propsForLabels: { fontSize: 10 },
+                            }}
+                            bezier={timeSeries.length > 2}
+                            style={{ paddingTop: 8, marginLeft: -36 }}
+                          />
+                        </Reanimated.View>
+                      </Reanimated.View>
+                    </View>
                   </ScrollView>
                 </View>
               )}
