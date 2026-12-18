@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import Animated, {
   SharedValue,
@@ -95,6 +96,7 @@ export default function AnimatedMoodLineChart({
   const svgHeight = Math.max(80, height - labelBandH);
   const plotH = Math.max(1, svgHeight - padTop - padBottom);
 
+  const isFocused = useIsFocused();
   const [settledZoom, setSettledZoom] = useState(1);
   const [isPinching, setIsPinching] = useState(false);
   const zoomSV = useSharedValue(1);
@@ -123,24 +125,30 @@ export default function AnimatedMoodLineChart({
     );
   }, [points.length, viewportWidth, baseStep, settledZoom]);
 
+  const svgWidthRef = useRef(svgWidth);
+  svgWidthRef.current = svgWidth;
+  const viewportWidthRef = useRef(viewportWidth);
+  viewportWidthRef.current = viewportWidth;
+
   // Keep settledZoomSV synchronized with React's committed svgWidth to prevent release flash
   useLayoutEffect(() => {
     settledZoomSV.value = settledZoom;
   }, [settledZoom, settledZoomSV]);
 
-  // Always default to latest (rightmost) data when points change (initial load or period switch)
+  // Scroll to latest (rightmost) data ONLY when returning to Trend or changing period/points — never on pinch zoom
   useEffect(() => {
+    if (!isFocused) return;
+    pendingPinchScrollXRef.current = null;
     pendingScrollToEndRef.current = true;
-    const maxScroll = Math.max(0, svgWidth - viewportWidth);
     const timer = setTimeout(() => {
       if (pendingScrollToEndRef.current) {
         pendingScrollToEndRef.current = false;
         scrollRef.current?.scrollToEnd({ animated: false });
-        scrollOffsetRef.current = maxScroll;
+        scrollOffsetRef.current = Math.max(0, svgWidthRef.current - viewportWidthRef.current);
       }
     }, 60);
     return () => clearTimeout(timer);
-  }, [points, svgWidth, viewportWidth]);
+  }, [points, isFocused]);
 
   const { coords, pathD, pathLength, parsedLabels } = useMemo(() => {
     if (points.length === 0) {
