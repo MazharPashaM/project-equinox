@@ -1,11 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView } from 'react-native';
-import Svg, {
-  Circle,
-  Line,
-  Path,
-  Text as SvgText,
-} from 'react-native-svg';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
 import Animated, {
   SharedValue,
   useAnimatedProps,
@@ -94,9 +89,11 @@ export default function AnimatedMoodLineChart({
   onPinchActiveChange,
 }: AnimatedMoodLineChartProps) {
   const padTop = 14;
-  const padBottom = 38;
+  const labelBandH = 34;
+  const padBottom = 6;
   const padX = 34;
-  const plotH = Math.max(1, height - padTop - padBottom);
+  const svgHeight = Math.max(80, height - labelBandH);
+  const plotH = Math.max(1, svgHeight - padTop - padBottom);
 
   const [settledZoom, setSettledZoom] = useState(1);
   const [isPinching, setIsPinching] = useState(false);
@@ -113,15 +110,6 @@ export default function AnimatedMoodLineChart({
   const pinchAnchorViewportXRef = useRef(viewportWidth / 2);
   const pinchAnchorContentXRef = useRef(0);
 
-  // Always jump to latest (rightmost) data whenever points change (e.g., period switch or new entry)
-  useEffect(() => {
-    pendingScrollToEndRef.current = true;
-    const id = requestAnimationFrame(() => {
-      scrollRef.current?.scrollToEnd({ animated: false });
-    });
-    return () => cancelAnimationFrame(id);
-  }, [points]);
-
   const baseStep = useMemo(() => {
     if (points.length <= 1) return Math.max(1, viewportWidth - padX * 2);
     return Math.max(76, (viewportWidth - padX * 2) / (points.length - 1));
@@ -134,6 +122,25 @@ export default function AnimatedMoodLineChart({
       Math.round(padX * 2 + (points.length - 1) * baseStep * settledZoom)
     );
   }, [points.length, viewportWidth, baseStep, settledZoom]);
+
+  // Keep settledZoomSV synchronized with React's committed svgWidth to prevent release flash
+  useLayoutEffect(() => {
+    settledZoomSV.value = settledZoom;
+  }, [settledZoom, settledZoomSV]);
+
+  // Always default to latest (rightmost) data when points change (initial load or period switch)
+  useEffect(() => {
+    pendingScrollToEndRef.current = true;
+    const maxScroll = Math.max(0, svgWidth - viewportWidth);
+    const timer = setTimeout(() => {
+      if (pendingScrollToEndRef.current) {
+        pendingScrollToEndRef.current = false;
+        scrollRef.current?.scrollToEnd({ animated: false });
+        scrollOffsetRef.current = maxScroll;
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [points, svgWidth, viewportWidth]);
 
   const { coords, pathD, pathLength, parsedLabels } = useMemo(() => {
     if (points.length === 0) {
@@ -207,10 +214,10 @@ export default function AnimatedMoodLineChart({
       pinchStartZoomRef.current = zoomSV.value;
 
       const focalViewportX = viewportWidth / 2;
-      const anchorContentX = Math.min(
-        svgWidth,
-        Math.max(0, scrollOffsetRef.current + focalViewportX)
-      );
+      const maxScroll = Math.max(0, svgWidth - viewportWidth);
+      const currentScroll = Math.min(maxScroll, Math.max(0, scrollOffsetRef.current));
+      const anchorContentX = Math.min(svgWidth, Math.max(0, currentScroll + focalViewportX));
+
       pinchAnchorViewportXRef.current = focalViewportX;
       pinchAnchorContentXRef.current = anchorContentX;
       pinchAnchorContentXSV.value = anchorContentX;
@@ -227,7 +234,7 @@ export default function AnimatedMoodLineChart({
       const dy = touches[0].pageY - touches[1].pageY;
       const dist = Math.hypot(dx, dy);
       const ratio = dist / Math.max(1, pinchStartDistRef.current);
-      zoomSV.value = Math.min(1.8, Math.max(0.32, pinchStartZoomRef.current * ratio));
+      zoomSV.value = Math.min(1.8, Math.max(0.4, pinchStartZoomRef.current * ratio));
     }
   };
 
@@ -237,14 +244,22 @@ export default function AnimatedMoodLineChart({
       if (pinchStartDistRef.current !== null) {
         pinchStartDistRef.current = null;
         const finalZoom = zoomSV.value;
-        const scale = finalZoom / Math.max(0.01, settledZoomSV.value);
-        const nextScrollX = Math.max(
-          0,
-          pinchAnchorContentXRef.current * scale - pinchAnchorViewportXRef.current
+        const newSvgWidth =
+          points.length <= 1
+            ? viewportWidth
+            : Math.max(
+                viewportWidth,
+                Math.round(padX * 2 + (points.length - 1) * baseStep * finalZoom)
+              );
+        const scale = finalZoom / Math.max(0.01, settledZoom);
+        const rawScrollX =
+          pinchAnchorContentXRef.current * scale - pinchAnchorViewportXRef.current;
+        const clampedScrollX = Math.min(
+          Math.max(0, newSvgWidth - viewportWidth),
+          Math.max(0, rawScrollX)
         );
         pendingScrollToEndRef.current = false;
-        pendingPinchScrollXRef.current = nextScrollX;
-        settledZoomSV.value = finalZoom;
+        pendingPinchScrollXRef.current = clampedScrollX;
         setSettledZoom(finalZoom);
       }
       if (isPinching) {
@@ -286,9 +301,11 @@ export default function AnimatedMoodLineChart({
           const targetX = pendingPinchScrollXRef.current;
           pendingPinchScrollXRef.current = null;
           scrollRef.current?.scrollTo({ x: targetX, animated: false });
+          scrollOffsetRef.current = targetX;
         } else if (pendingScrollToEndRef.current) {
           pendingScrollToEndRef.current = false;
           scrollRef.current?.scrollToEnd({ animated: false });
+          scrollOffsetRef.current = Math.max(0, svgWidth - viewportWidth);
         }
       }}
       onTouchStart={handleTouchStart}
@@ -296,96 +313,119 @@ export default function AnimatedMoodLineChart({
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
     >
-      <Animated.View style={[{ width: svgWidth, height }, chartPinchStyle]}>
-        <Svg width={svgWidth} height={height}>
-          {/* Stationary horizontal grid lines */}
-          {gridLevels.map((lvl) => {
-            const y = padTop + ((5 - lvl) / 4) * plotH;
-            return (
-              <Line
-                key={'h-' + lvl}
-                x1={padX}
-                y1={y}
-                x2={svgWidth - padX}
-                y2={y}
-                stroke={gridColor}
-                strokeWidth={1}
-              />
-            );
-          })}
-
-          {/* Vertical guide lines & stacked Date/Time X-axis labels */}
-          {coords.map((pt, idx) => {
-            const lbl = parsedLabels[idx];
-            const showLabel = labelVisibility[idx];
-            return (
-              <React.Fragment key={'v-' + idx}>
+      <View style={{ width: svgWidth, height }}>
+        <Animated.View style={[{ width: svgWidth, height: svgHeight }, chartPinchStyle]}>
+          <Svg width={svgWidth} height={svgHeight}>
+            {/* Stationary horizontal grid lines */}
+            {gridLevels.map((lvl) => {
+              const y = padTop + ((5 - lvl) / 4) * plotH;
+              return (
                 <Line
-                  x1={pt.x}
-                  y1={padTop}
-                  x2={pt.x}
-                  y2={padTop + plotH}
+                  key={'h-' + lvl}
+                  x1={padX}
+                  y1={y}
+                  x2={svgWidth - padX}
+                  y2={y}
                   stroke={gridColor}
                   strokeWidth={1}
                 />
-                {showLabel && lbl && (
-                  <>
-                    <SvgText
-                      x={pt.x}
-                      y={height - 20}
-                      fill={labelColor}
-                      fontSize={10}
-                      fontFamily="Manrope_700Bold"
-                      textAnchor="middle"
-                    >
-                      {lbl.dateLine}
-                    </SvgText>
-                    {lbl.timeLine.length > 0 && (
-                      <SvgText
-                        x={pt.x}
-                        y={height - 7}
-                        fill={labelColor}
-                        fontSize={9}
-                        fontFamily="Manrope_500Medium"
-                        textAnchor="middle"
-                      >
-                        {lbl.timeLine}
-                      </SvgText>
-                    )}
-                  </>
+              );
+            })}
+
+            {/* Vertical guide lines */}
+            {coords.map((pt, idx) => (
+              <Line
+                key={'v-' + idx}
+                x1={pt.x}
+                y1={padTop}
+                x2={pt.x}
+                y2={padTop + plotH}
+                stroke={gridColor}
+                strokeWidth={1}
+              />
+            ))}
+
+            {/* Animated graph line drawing left to right */}
+            {pathD.length > 0 && (
+              <AnimatedPath
+                d={pathD}
+                fill="none"
+                stroke={lineColor}
+                strokeWidth={3}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray={`${pathLength} ${pathLength}`}
+                animatedProps={lineAnimatedProps}
+              />
+            )}
+
+            {/* Animated data points scaling small -> original size */}
+            {coords.map((pt, idx) => (
+              <AnimatedPointDot
+                key={'dot-' + idx}
+                cx={pt.x}
+                cy={pt.y}
+                xRatio={coords.length > 1 ? idx / (coords.length - 1) : 0}
+                fillColor={dotFillColor}
+                strokeColor={dotStrokeColor}
+                revealProgress={revealProgress}
+              />
+            ))}
+          </Svg>
+        </Animated.View>
+
+        {/* Unstretched, crisp two-line Date + Time X-axis labels */}
+        <View style={[styles.labelBand, { width: svgWidth, height: labelBandH }]}>
+          {coords.map((pt, idx) => {
+            const lbl = parsedLabels[idx];
+            if (!labelVisibility[idx] || !lbl) return null;
+            return (
+              <View
+                key={'lbl-' + idx}
+                style={[styles.labelSlot, { left: pt.x - 34 }]}
+              >
+                <Text
+                  style={[styles.dateText, { color: labelColor }]}
+                  numberOfLines={1}
+                >
+                  {lbl.dateLine}
+                </Text>
+                {lbl.timeLine.length > 0 && (
+                  <Text
+                    style={[styles.timeText, { color: labelColor }]}
+                    numberOfLines={1}
+                  >
+                    {lbl.timeLine}
+                  </Text>
                 )}
-              </React.Fragment>
+              </View>
             );
           })}
-
-          {/* Animated graph line drawing left to right */}
-          {pathD.length > 0 && (
-            <AnimatedPath
-              d={pathD}
-              fill="none"
-              stroke={lineColor}
-              strokeWidth={3}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeDasharray={`${pathLength} ${pathLength}`}
-              animatedProps={lineAnimatedProps}
-            />
-          )}
-
-          {/* Animated data points scaling small -> original size */}
-          {coords.map((pt, idx) => (
-            <AnimatedPointDot
-              key={'dot-' + idx}
-              cx={pt.x}
-              cy={pt.y}
-              xRatio={coords.length > 1 ? idx / (coords.length - 1) : 0}
-              fillColor={dotFillColor}
-              strokeColor={dotStrokeColor}
-              revealProgress={revealProgress}
-            />
-          ))}
-        </Svg>
-      </Animated.View>
+        </View>
+      </View>
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  labelBand: {
+    position: 'relative',
+  },
+  labelSlot: {
+    position: 'absolute',
+    top: 2,
+    width: 68,
+    alignItems: 'center',
+  },
+  dateText: {
+    fontSize: 10,
+    fontFamily: 'Manrope_700Bold',
+    textAlign: 'center',
+  },
+  timeText: {
+    fontSize: 9,
+    fontFamily: 'Manrope_500Medium',
+    textAlign: 'center',
+    marginTop: 1,
+  },
+});
