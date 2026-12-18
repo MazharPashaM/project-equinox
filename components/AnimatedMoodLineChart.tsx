@@ -177,11 +177,14 @@ export default function AnimatedMoodLineChart({
     settledZoomSV.value = settledZoom;
   }, [settledZoom, settledZoomSV]);
 
-  // Scroll to latest (rightmost) data ONLY when returning to Trend or changing period/points — never on pinch zoom
+  // Reset zoom to 1x and scroll to latest data ONLY when returning to Trend or changing period/points
   useEffect(() => {
     if (!isFocused) return;
     pendingPinchScrollXRef.current = null;
     pendingScrollToEndRef.current = true;
+    zoomSV.value = 1;
+    settledZoomSV.value = 1;
+    setSettledZoom(1);
     const timer = setTimeout(() => {
       if (pendingScrollToEndRef.current) {
         pendingScrollToEndRef.current = false;
@@ -190,7 +193,7 @@ export default function AnimatedMoodLineChart({
       }
     }, 60);
     return () => clearTimeout(timer);
-  }, [points, isFocused]);
+  }, [points, isFocused, zoomSV, settledZoomSV]);
 
   const { coords, pathD, pathLength, parsedLabels } = useMemo(() => {
     if (points.length === 0) {
