@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
 import Svg, {
   Circle,
@@ -95,15 +95,32 @@ export default function AnimatedMoodLineChart({
 }: AnimatedMoodLineChartProps) {
   const padTop = 14;
   const padBottom = 38;
-  const padX = 24;
+  const padX = 34;
   const plotH = Math.max(1, height - padTop - padBottom);
 
   const [settledZoom, setSettledZoom] = useState(1);
   const [isPinching, setIsPinching] = useState(false);
   const zoomSV = useSharedValue(1);
   const settledZoomSV = useSharedValue(1);
+  const pinchAnchorContentXSV = useSharedValue(0);
+
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollOffsetRef = useRef(0);
+  const pendingScrollToEndRef = useRef(true);
+  const pendingPinchScrollXRef = useRef<number | null>(null);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef(1);
+  const pinchAnchorViewportXRef = useRef(viewportWidth / 2);
+  const pinchAnchorContentXRef = useRef(0);
+
+  // Always jump to latest (rightmost) data whenever points change (e.g., period switch or new entry)
+  useEffect(() => {
+    pendingScrollToEndRef.current = true;
+    const id = requestAnimationFrame(() => {
+      scrollRef.current?.scrollToEnd({ animated: false });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [points]);
 
   const baseStep = useMemo(() => {
     if (points.length <= 1) return Math.max(1, viewportWidth - padX * 2);
@@ -164,7 +181,6 @@ export default function AnimatedMoodLineChart({
     };
   }, [points, baseStep, settledZoom, svgWidth, plotH]);
 
-  // Single-number UI-thread strokeDashoffset update (zero string allocation per frame)
   const lineAnimatedProps = useAnimatedProps(() => {
     const dashOffset = pathLength * (1 - Math.min(1, Math.max(0, revealProgress.value)));
     return {
@@ -172,14 +188,13 @@ export default function AnimatedMoodLineChart({
     };
   });
 
-  // Pure GPU matrix transform for 60fps real-time pinch compression/expansion
+  // Pure GPU matrix transform anchored at pinch focal point (zero scroll jump)
   const chartPinchStyle = useAnimatedStyle(() => {
     const scale = zoomSV.value / Math.max(0.01, settledZoomSV.value);
+    const tx =
+      ((scale - 1) * svgWidth) / 2 - (scale - 1) * pinchAnchorContentXSV.value;
     return {
-      transform: [
-        { translateX: ((scale - 1) * svgWidth) / 2 },
-        { scaleX: scale },
-      ],
+      transform: [{ translateX: tx }, { scaleX: scale }],
     };
   });
 
@@ -190,6 +205,16 @@ export default function AnimatedMoodLineChart({
       const dy = touches[0].pageY - touches[1].pageY;
       pinchStartDistRef.current = Math.hypot(dx, dy);
       pinchStartZoomRef.current = zoomSV.value;
+
+      const focalViewportX = viewportWidth / 2;
+      const anchorContentX = Math.min(
+        svgWidth,
+        Math.max(0, scrollOffsetRef.current + focalViewportX)
+      );
+      pinchAnchorViewportXRef.current = focalViewportX;
+      pinchAnchorContentXRef.current = anchorContentX;
+      pinchAnchorContentXSV.value = anchorContentX;
+
       setIsPinching(true);
       onPinchActiveChange?.(true);
     }
@@ -212,6 +237,13 @@ export default function AnimatedMoodLineChart({
       if (pinchStartDistRef.current !== null) {
         pinchStartDistRef.current = null;
         const finalZoom = zoomSV.value;
+        const scale = finalZoom / Math.max(0.01, settledZoomSV.value);
+        const nextScrollX = Math.max(
+          0,
+          pinchAnchorContentXRef.current * scale - pinchAnchorViewportXRef.current
+        );
+        pendingScrollToEndRef.current = false;
+        pendingPinchScrollXRef.current = nextScrollX;
         settledZoomSV.value = finalZoom;
         setSettledZoom(finalZoom);
       }
@@ -226,12 +258,39 @@ export default function AnimatedMoodLineChart({
   const currentStep = baseStep * settledZoom;
   const labelStep = Math.max(1, Math.ceil(68 / Math.max(1, currentStep)));
 
+  let lastShownIdx = -labelStep;
+  const labelVisibility = parsedLabels.map((_, idx) => {
+    if (idx === parsedLabels.length - 1) {
+      return idx - lastShownIdx >= Math.max(1, Math.floor(labelStep * 0.65));
+    }
+    if (idx % labelStep === 0) {
+      lastShownIdx = idx;
+      return true;
+    }
+    return false;
+  });
+
   return (
     <ScrollView
+      ref={scrollRef}
       horizontal
       scrollEnabled={!isPinching}
       showsHorizontalScrollIndicator={false}
       style={{ flex: 1 }}
+      scrollEventThrottle={16}
+      onScroll={(e) => {
+        scrollOffsetRef.current = e.nativeEvent.contentOffset.x;
+      }}
+      onContentSizeChange={() => {
+        if (pendingPinchScrollXRef.current !== null) {
+          const targetX = pendingPinchScrollXRef.current;
+          pendingPinchScrollXRef.current = null;
+          scrollRef.current?.scrollTo({ x: targetX, animated: false });
+        } else if (pendingScrollToEndRef.current) {
+          pendingScrollToEndRef.current = false;
+          scrollRef.current?.scrollToEnd({ animated: false });
+        }
+      }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -258,7 +317,7 @@ export default function AnimatedMoodLineChart({
           {/* Vertical guide lines & stacked Date/Time X-axis labels */}
           {coords.map((pt, idx) => {
             const lbl = parsedLabels[idx];
-            const showLabel = idx % labelStep === 0 || idx === coords.length - 1;
+            const showLabel = labelVisibility[idx];
             return (
               <React.Fragment key={'v-' + idx}>
                 <Line
