@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView } from 'react-native';
 import Svg, {
   Circle,
   Line,
@@ -9,12 +9,12 @@ import Svg, {
 import Animated, {
   SharedValue,
   useAnimatedProps,
+  useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const AnimatedLine = Animated.createAnimatedComponent(Line);
 
 export interface MoodChartPoint {
   label: string;
@@ -35,36 +35,27 @@ interface AnimatedMoodLineChartProps {
 }
 
 interface PointDotProps {
-  index: number;
-  count: number;
+  cx: number;
   cy: number;
-  padX: number;
-  baseStep: number;
+  xRatio: number;
   fillColor: string;
   strokeColor: string;
   revealProgress: SharedValue<number>;
-  zoomSV: SharedValue<number>;
 }
 
 function AnimatedPointDot({
-  index,
-  count,
+  cx,
   cy,
-  padX,
-  baseStep,
+  xRatio,
   fillColor,
   strokeColor,
   revealProgress,
-  zoomSV,
 }: PointDotProps) {
   const animatedProps = useAnimatedProps(() => {
-    const cx = count <= 1 ? padX + baseStep / 2 : padX + index * baseStep * zoomSV.value;
-    const xRatio = count > 1 ? index / (count - 1) : 0;
     const startAt = xRatio * 0.82;
     const localT = Math.min(1, Math.max(0, (revealProgress.value - startAt) / 0.18));
     const eased = 1 - Math.pow(1 - localT, 3);
     return {
-      cx,
       r: 4.5 * eased,
       strokeWidth: eased > 0.05 ? 2 : 0,
       opacity: eased > 0.02 ? 1 : 0,
@@ -73,49 +64,10 @@ function AnimatedPointDot({
 
   return (
     <AnimatedCircle
+      cx={cx}
       cy={cy}
       fill={fillColor}
       stroke={strokeColor}
-      animatedProps={animatedProps}
-    />
-  );
-}
-
-interface GuideLineProps {
-  index: number;
-  count: number;
-  padTop: number;
-  plotH: number;
-  padX: number;
-  baseStep: number;
-  gridColor: string;
-  zoomSV: SharedValue<number>;
-}
-
-function AnimatedGuideLine({
-  index,
-  count,
-  padTop,
-  plotH,
-  padX,
-  baseStep,
-  gridColor,
-  zoomSV,
-}: GuideLineProps) {
-  const animatedProps = useAnimatedProps(() => {
-    const x = count <= 1 ? padX + baseStep / 2 : padX + index * baseStep * zoomSV.value;
-    return {
-      x1: x,
-      x2: x,
-    };
-  });
-
-  return (
-    <AnimatedLine
-      y1={padTop}
-      y2={padTop + plotH}
-      stroke={gridColor}
-      strokeWidth={1}
       animatedProps={animatedProps}
     />
   );
@@ -149,6 +101,7 @@ export default function AnimatedMoodLineChart({
   const [settledZoom, setSettledZoom] = useState(1);
   const [isPinching, setIsPinching] = useState(false);
   const zoomSV = useSharedValue(1);
+  const settledZoomSV = useSharedValue(1);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef(1);
 
@@ -165,52 +118,68 @@ export default function AnimatedMoodLineChart({
     );
   }, [points.length, viewportWidth, baseStep, settledZoom]);
 
-  const ys = useMemo(() => {
-    return points.map((pt) => {
-      const clampedMood = Math.min(5, Math.max(1, pt.averageMood));
-      return padTop + ((5 - clampedMood) / 4) * plotH;
-    });
-  }, [points, plotH]);
-
-  const parsedLabels = useMemo(
-    () => points.map((pt) => splitDateTimeLabel(pt.label)),
-    [points]
-  );
-
-  const lineAnimatedProps = useAnimatedProps(() => {
-    if (ys.length <= 1) {
-      return {
-        d: '',
-        strokeDasharray: '1 1',
-        strokeDashoffset: 0,
-      };
+  const { coords, pathD, pathLength, parsedLabels } = useMemo(() => {
+    if (points.length === 0) {
+      return { coords: [], pathD: '', pathLength: 1, parsedLabels: [] };
     }
 
-    const step = baseStep * zoomSV.value;
-    let d = `M ${padX.toFixed(2)} ${ys[0].toFixed(2)}`;
+    const step = baseStep * settledZoom;
+    const mapped = points.map((pt, idx) => {
+      const clampedMood = Math.min(5, Math.max(1, pt.averageMood));
+      const x =
+        points.length === 1
+          ? padX + (svgWidth - padX * 2) / 2
+          : padX + idx * step;
+      const y = padTop + ((5 - clampedMood) / 4) * plotH;
+      return { x, y };
+    });
+
+    const labels = points.map((pt) => splitDateTimeLabel(pt.label));
+
+    if (mapped.length === 1) {
+      return { coords: mapped, pathD: '', pathLength: 1, parsedLabels: labels };
+    }
+
+    let d = `M ${mapped[0].x.toFixed(2)} ${mapped[0].y.toFixed(2)}`;
     let totalLen = 0;
 
-    for (let i = 1; i < ys.length; i++) {
-      const prevX = padX + (i - 1) * step;
-      const prevY = ys[i - 1];
-      const currX = padX + i * step;
-      const currY = ys[i];
-      totalLen += Math.hypot(currX - prevX, currY - prevY);
+    for (let i = 1; i < mapped.length; i++) {
+      const prev = mapped[i - 1];
+      const curr = mapped[i];
+      totalLen += Math.hypot(curr.x - prev.x, curr.y - prev.y);
 
-      if (ys.length > 2) {
-        const ctrlX = (prevX + currX) / 2;
-        d += ` C ${ctrlX.toFixed(2)} ${prevY.toFixed(2)}, ${ctrlX.toFixed(2)} ${currY.toFixed(2)}, ${currX.toFixed(2)} ${currY.toFixed(2)}`;
+      if (mapped.length > 2) {
+        const ctrlX = (prev.x + curr.x) / 2;
+        d += ` C ${ctrlX.toFixed(2)} ${prev.y.toFixed(2)}, ${ctrlX.toFixed(2)} ${curr.y.toFixed(2)}, ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`;
       } else {
-        d += ` L ${currX.toFixed(2)} ${currY.toFixed(2)}`;
+        d += ` L ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`;
       }
     }
 
-    const len = Math.max(1, Math.ceil(totalLen * 1.15));
-    const dashOffset = len * (1 - Math.min(1, Math.max(0, revealProgress.value)));
     return {
-      d,
-      strokeDasharray: `${len} ${len}`,
+      coords: mapped,
+      pathD: d,
+      pathLength: Math.max(1, Math.ceil(totalLen * 1.15)),
+      parsedLabels: labels,
+    };
+  }, [points, baseStep, settledZoom, svgWidth, plotH]);
+
+  // Single-number UI-thread strokeDashoffset update (zero string allocation per frame)
+  const lineAnimatedProps = useAnimatedProps(() => {
+    const dashOffset = pathLength * (1 - Math.min(1, Math.max(0, revealProgress.value)));
+    return {
       strokeDashoffset: dashOffset,
+    };
+  });
+
+  // Pure GPU matrix transform for 60fps real-time pinch compression/expansion
+  const chartPinchStyle = useAnimatedStyle(() => {
+    const scale = zoomSV.value / Math.max(0.01, settledZoomSV.value);
+    return {
+      transform: [
+        { translateX: ((scale - 1) * svgWidth) / 2 },
+        { scaleX: scale },
+      ],
     };
   });
 
@@ -242,7 +211,9 @@ export default function AnimatedMoodLineChart({
     if (!touches || touches.length < 2) {
       if (pinchStartDistRef.current !== null) {
         pinchStartDistRef.current = null;
-        setSettledZoom(zoomSV.value);
+        const finalZoom = zoomSV.value;
+        settledZoomSV.value = finalZoom;
+        setSettledZoom(finalZoom);
       }
       if (isPinching) {
         setIsPinching(false);
@@ -266,7 +237,7 @@ export default function AnimatedMoodLineChart({
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
     >
-      <View style={{ width: svgWidth, height }}>
+      <Animated.View style={[{ width: svgWidth, height }, chartPinchStyle]}>
         <Svg width={svgWidth} height={height}>
           {/* Stationary horizontal grid lines */}
           {gridLevels.map((lvl) => {
@@ -284,86 +255,78 @@ export default function AnimatedMoodLineChart({
             );
           })}
 
-          {/* Vertical guide lines (real-time UI-thread X updates) */}
-          {points.map((_, idx) => (
-            <AnimatedGuideLine
-              key={'v-' + idx}
-              index={idx}
-              count={points.length}
-              padTop={padTop}
-              plotH={plotH}
-              padX={padX}
-              baseStep={baseStep}
-              gridColor={gridColor}
-              zoomSV={zoomSV}
-            />
-          ))}
-
-          {/* Two-line stacked Date + Time X-axis labels */}
-          {parsedLabels.map((lbl, idx) => {
-            const showLabel = idx % labelStep === 0 || idx === parsedLabels.length - 1;
-            if (!showLabel) return null;
-            const x =
-              points.length <= 1
-                ? padX + baseStep / 2
-                : padX + idx * baseStep * settledZoom;
+          {/* Vertical guide lines & stacked Date/Time X-axis labels */}
+          {coords.map((pt, idx) => {
+            const lbl = parsedLabels[idx];
+            const showLabel = idx % labelStep === 0 || idx === coords.length - 1;
             return (
-              <React.Fragment key={'lbl-' + idx}>
-                <SvgText
-                  x={x}
-                  y={height - 20}
-                  fill={labelColor}
-                  fontSize={10}
-                  fontFamily="Manrope_700Bold"
-                  textAnchor="middle"
-                >
-                  {lbl.dateLine}
-                </SvgText>
-                {lbl.timeLine.length > 0 && (
-                  <SvgText
-                    x={x}
-                    y={height - 7}
-                    fill={labelColor}
-                    fontSize={9}
-                    fontFamily="Manrope_500Medium"
-                    textAnchor="middle"
-                  >
-                    {lbl.timeLine}
-                  </SvgText>
+              <React.Fragment key={'v-' + idx}>
+                <Line
+                  x1={pt.x}
+                  y1={padTop}
+                  x2={pt.x}
+                  y2={padTop + plotH}
+                  stroke={gridColor}
+                  strokeWidth={1}
+                />
+                {showLabel && lbl && (
+                  <>
+                    <SvgText
+                      x={pt.x}
+                      y={height - 20}
+                      fill={labelColor}
+                      fontSize={10}
+                      fontFamily="Manrope_700Bold"
+                      textAnchor="middle"
+                    >
+                      {lbl.dateLine}
+                    </SvgText>
+                    {lbl.timeLine.length > 0 && (
+                      <SvgText
+                        x={pt.x}
+                        y={height - 7}
+                        fill={labelColor}
+                        fontSize={9}
+                        fontFamily="Manrope_500Medium"
+                        textAnchor="middle"
+                      >
+                        {lbl.timeLine}
+                      </SvgText>
+                    )}
+                  </>
                 )}
               </React.Fragment>
             );
           })}
 
           {/* Animated graph line drawing left to right */}
-          {points.length > 1 && (
+          {pathD.length > 0 && (
             <AnimatedPath
+              d={pathD}
               fill="none"
               stroke={lineColor}
               strokeWidth={3}
               strokeLinecap="round"
               strokeLinejoin="round"
+              strokeDasharray={`${pathLength} ${pathLength}`}
               animatedProps={lineAnimatedProps}
             />
           )}
 
           {/* Animated data points scaling small -> original size */}
-          {ys.map((cy, idx) => (
+          {coords.map((pt, idx) => (
             <AnimatedPointDot
               key={'dot-' + idx}
-              index={idx}
-              count={points.length}
-              cy={cy}
-              padX={padX}
-              baseStep={baseStep}
+              cx={pt.x}
+              cy={pt.y}
+              xRatio={coords.length > 1 ? idx / (coords.length - 1) : 0}
               fillColor={dotFillColor}
               strokeColor={dotStrokeColor}
               revealProgress={revealProgress}
-              zoomSV={zoomSV}
             />
           ))}
         </Svg>
-      </View>
+      </Animated.View>
     </ScrollView>
   );
 }
