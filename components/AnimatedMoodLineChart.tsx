@@ -69,6 +69,48 @@ function AnimatedPointDot({
   );
 }
 
+interface PointLabelProps {
+  ptX: number;
+  dateLine: string;
+  timeLine: string;
+  labelColor: string;
+  zoomSV: SharedValue<number>;
+  settledZoomSV: SharedValue<number>;
+  pinchAnchorContentXSV: SharedValue<number>;
+}
+
+function AnimatedPointLabel({
+  ptX,
+  dateLine,
+  timeLine,
+  labelColor,
+  zoomSV,
+  settledZoomSV,
+  pinchAnchorContentXSV,
+}: PointLabelProps) {
+  const animStyle = useAnimatedStyle(() => {
+    const scale = zoomSV.value / Math.max(0.01, settledZoomSV.value);
+    const anchor = pinchAnchorContentXSV.value;
+    const visualX = anchor + scale * (ptX - anchor);
+    return {
+      transform: [{ translateX: visualX - ptX }],
+    };
+  });
+
+  return (
+    <Animated.View style={[styles.labelSlot, { left: ptX - 34 }, animStyle]}>
+      <Text style={[styles.dateText, { color: labelColor }]} numberOfLines={1}>
+        {dateLine}
+      </Text>
+      {timeLine.length > 0 && (
+        <Text style={[styles.timeText, { color: labelColor }]} numberOfLines={1}>
+          {timeLine}
+        </Text>
+      )}
+    </Animated.View>
+  );
+}
+
 function splitDateTimeLabel(raw: string): { dateLine: string; timeLine: string } {
   const match = raw.trim().match(/^([A-Za-z]+\s+\d+)\s+(.+)$/);
   if (match) {
@@ -92,7 +134,7 @@ export default function AnimatedMoodLineChart({
   const padTop = 14;
   const labelBandH = 34;
   const padBottom = 6;
-  const padX = 34;
+  const padX = 38;
   const svgHeight = Math.max(80, height - labelBandH);
   const plotH = Math.max(1, svgHeight - padTop - padBottom);
 
@@ -382,31 +424,22 @@ export default function AnimatedMoodLineChart({
           </Svg>
         </Animated.View>
 
-        {/* Unstretched, crisp two-line Date + Time X-axis labels */}
+        {/* Unstretched, point-locked two-line Date + Time X-axis labels */}
         <View style={[styles.labelBand, { width: svgWidth, height: labelBandH }]}>
           {coords.map((pt, idx) => {
             const lbl = parsedLabels[idx];
             if (!labelVisibility[idx] || !lbl) return null;
             return (
-              <View
+              <AnimatedPointLabel
                 key={'lbl-' + idx}
-                style={[styles.labelSlot, { left: pt.x - 34 }]}
-              >
-                <Text
-                  style={[styles.dateText, { color: labelColor }]}
-                  numberOfLines={1}
-                >
-                  {lbl.dateLine}
-                </Text>
-                {lbl.timeLine.length > 0 && (
-                  <Text
-                    style={[styles.timeText, { color: labelColor }]}
-                    numberOfLines={1}
-                  >
-                    {lbl.timeLine}
-                  </Text>
-                )}
-              </View>
+                ptX={pt.x}
+                dateLine={lbl.dateLine}
+                timeLine={lbl.timeLine}
+                labelColor={labelColor}
+                zoomSV={zoomSV}
+                settledZoomSV={settledZoomSV}
+                pinchAnchorContentXSV={pinchAnchorContentXSV}
+              />
             );
           })}
         </View>
@@ -418,6 +451,7 @@ export default function AnimatedMoodLineChart({
 const styles = StyleSheet.create({
   labelBand: {
     position: 'relative',
+    overflow: 'visible',
   },
   labelSlot: {
     position: 'absolute',
