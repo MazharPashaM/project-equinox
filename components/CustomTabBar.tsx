@@ -474,38 +474,6 @@ export default function CustomTabBar({ state, navigation }: any) {
               </Animated.View>
             </View>
           </Animated.View>
-
-          {/* Crisp interactive close FAB above backdrop */}
-          <TouchableOpacity
-            onPress={() => {
-              triggerImpactHaptic('light');
-              closeMenu();
-            }}
-            activeOpacity={0.88}
-            style={[
-              styles.fabShadow,
-              {
-                position: 'absolute',
-                right: PADDING_HORIZONTAL,
-                bottom: bottomOffset + (PILL_HEIGHT - FAB_SIZE) / 2,
-                shadowColor: COLORS.cardShadowColor,
-                shadowOpacity: 0.22,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Close quick log menu"
-          >
-            <LinearGradient
-              colors={[COLORS.surfaceCard, COLORS.surfaceElevated] as const}
-              start={{ x: 0.15, y: 0 }}
-              end={{ x: 0.85, y: 1 }}
-              style={[styles.fabButton, { borderColor: COLORS.border }]}
-            >
-              <Animated.View style={{ transform: [{ rotate: fabRotate }] }}>
-                <Feather name="plus" size={26} color={COLORS.textPrimary} />
-              </Animated.View>
-            </LinearGradient>
-          </TouchableOpacity>
         </View>
       </Modal>
 
@@ -653,7 +621,6 @@ export default function CustomTabBar({ state, navigation }: any) {
           style={[
             styles.fabShadow,
             {
-              opacity: modalVisible ? 0 : 1,
               shadowColor: isMenuOpen ? COLORS.cardShadowColor : COLORS.fabShadowColor,
               shadowOpacity: isMenuOpen ? 0.16 : isDark ? 0.34 : 0.36,
             },
