@@ -36,6 +36,7 @@ import { useResponsiveLayout } from '../utils/responsive';
 import { configureSmoothLayout } from '../utils/layoutAnimation';
 import {
   triggerImpactHaptic,
+  triggerSelectionHaptic,
   triggerSuccessHaptic,
 } from '../utils/haptics';
 
@@ -310,6 +311,7 @@ export default function BreatheScreen({ navigation }: any) {
   });
 
   const handleSelectDuration = (secs: number) => {
+    triggerSelectionHaptic();
     completedSessionRef.current = false;
     setIsRunning(false);
     setSelectedSeconds(secs);
@@ -318,6 +320,7 @@ export default function BreatheScreen({ navigation }: any) {
   };
 
   const handleStartSession = () => {
+    triggerImpactHaptic('light');
     completedSessionRef.current = false;
     setTimeLeft(selectedSeconds);
     progress.value = 0;
@@ -329,6 +332,7 @@ export default function BreatheScreen({ navigation }: any) {
   };
 
   const handleTogglePause = () => {
+    triggerImpactHaptic('light');
     const nextRunning = !isRunning;
     setIsRunning(nextRunning);
     trackTrialAction(nextRunning ? 'breathe_resumed' : 'breathe_paused', {
@@ -338,6 +342,7 @@ export default function BreatheScreen({ navigation }: any) {
   };
 
   const handleEndSession = () => {
+    triggerImpactHaptic('light');
     setIsRunning(false);
     completedSessionRef.current = false;
     progress.value = 0;
@@ -352,6 +357,7 @@ export default function BreatheScreen({ navigation }: any) {
   };
 
   const handlePracticeAgain = () => {
+    triggerImpactHaptic('light');
     completedSessionRef.current = false;
     progress.value = 0;
     phaseIndexValue.value = 0;
@@ -362,6 +368,7 @@ export default function BreatheScreen({ navigation }: any) {
   };
 
   const handleReturnHome = () => {
+    triggerImpactHaptic('light');
     navigation.reset({
       index: 0,
       routes: [{ name: 'MainTabs', params: { screen: 'Home' } }],

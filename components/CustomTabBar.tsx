@@ -29,7 +29,7 @@ import {
   generateStableRecordId,
   persistPhotoToAppStorage,
 } from '../utils/photoStorage';
-import { triggerImpactHaptic } from '../utils/haptics';
+import { triggerImpactHaptic, triggerSelectionHaptic } from '../utils/haptics';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, SHADOWS, useTheme } from '../theme';
 
@@ -478,6 +478,7 @@ export default function CustomTabBar({ state, navigation }: any) {
           {/* Crisp interactive close FAB above backdrop */}
           <TouchableOpacity
             onPress={() => {
+              triggerImpactHaptic('light');
               closeMenu();
             }}
             activeOpacity={0.88}
@@ -614,6 +615,7 @@ export default function CustomTabBar({ state, navigation }: any) {
             const { icon, label } = getTabMeta(route.name);
 
             const onPress = () => {
+              triggerSelectionHaptic();
               globalNavDirection = index > state.index ? 'right' : 'left';
               const event = navigation.emit({
                 type: 'tabPress',
