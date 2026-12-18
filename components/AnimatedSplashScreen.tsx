@@ -251,21 +251,25 @@ export default function AnimatedSplashScreen({
     }
 
     const exitTimer = setTimeout(() => {
+      ambientGlowOpacity.value = withTiming(0, {
+        duration: 280,
+        easing: Easing.out(Easing.cubic),
+      });
       containerOpacity.value = withTiming(
         0,
-        { duration: 480, easing: Easing.inOut(Easing.cubic) },
+        { duration: 420, easing: Easing.inOut(Easing.cubic) },
         (finished) => {
           if (finished) runOnJS(onFinish)();
         }
       );
-      containerScale.value = withTiming(1.04, {
-        duration: 480,
+      containerScale.value = withTiming(1.03, {
+        duration: 420,
         easing: Easing.out(Easing.cubic),
       });
     }, 320);
 
     return () => clearTimeout(exitTimer);
-  }, [isReady, introDone, reduceMotion, containerOpacity, containerScale, onFinish]);
+  }, [isReady, introDone, reduceMotion, ambientGlowOpacity, containerOpacity, containerScale, onFinish]);
 
   const containerStyle = useAnimatedStyle(() => ({
     opacity: containerOpacity.value,
@@ -374,6 +378,8 @@ export default function AnimatedSplashScreen({
     <Reanimated.View
       onLayout={handleLayout}
       pointerEvents={isExiting ? 'none' : 'auto'}
+      needsOffscreenAlphaCompositing
+      renderToHardwareTextureAndroid
       style={[styles.overlay, containerStyle]}
       accessible
       accessibilityLabel="Loading Equinox"
@@ -579,7 +585,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.34,
     shadowRadius: 22,
-    elevation: 14,
   },
   logo: {
     width: 124,
