@@ -24,7 +24,7 @@ import AnimatedCountUp from '../components/AnimatedCountUp';
 import { configureSmoothLayout } from '../utils/layoutAnimation';
 import { MOTION_DURATION, REANIMATED_EASING } from '../utils/motion';
 import Reanimated, {
-  useAnimatedStyle as useReanimatedStyle,
+  useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
@@ -682,10 +682,10 @@ export default function TrendScreen() {
   });
 
   const chartWidth = Math.max(width - 96, timeSeries.length * 88);
-  const chartMaskStyle = useReanimatedStyle(() => ({
+  const chartMaskStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -(1 - chartSweepProgress.value) * chartWidth }],
   }));
-  const chartCounterShiftStyle = useReanimatedStyle(() => ({
+  const chartCounterShiftStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: (1 - chartSweepProgress.value) * chartWidth }],
   }));
 
