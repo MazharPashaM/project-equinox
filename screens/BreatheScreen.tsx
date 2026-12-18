@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
+  Easing,
   AccessibilityInfo,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -32,6 +33,7 @@ import {
   setSensitiveJson,
 } from '../utils/secureStorage';
 import { useResponsiveLayout } from '../utils/responsive';
+import { configureSmoothLayout } from '../utils/layoutAnimation';
 import {
   triggerImpactHaptic,
   triggerSelectionHaptic,
@@ -75,8 +77,8 @@ export default function BreatheScreen({ navigation }: any) {
 
   const [selectedSeconds, setSelectedSeconds] = useState(60);
   const [timeLeft, setTimeLeft] = useState(60);
+  const [stage, setStage] = useState<'setup' | 'active' | 'completed'>('setup');
   const [isRunning, setIsRunning] = useState(false);
-  const [completed, setCompleted] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
   const [pathLength] = useState(BOX_PERIMETER);
@@ -86,6 +88,10 @@ export default function BreatheScreen({ navigation }: any) {
 
   const screenEntrance = useRef(new Animated.Value(1)).current;
   const instructionFade = useRef(new Animated.Value(1)).current;
+  const completionOpacity = useRef(new Animated.Value(0)).current;
+  const completionTitleAnim = useRef(new Animated.Value(0)).current;
+  const completionSubAnim = useRef(new Animated.Value(0)).current;
+  const completionBtnAnims = useRef(new Animated.Value(0)).current;
   const completedSessionRef = useRef(false);
 
   useEffect(() => {
@@ -190,7 +196,8 @@ export default function BreatheScreen({ navigation }: any) {
         if (prev <= 1) {
           clearInterval(interval);
           setIsRunning(false);
-          setCompleted(true);
+          configureSmoothLayout(reduceMotion, 240);
+          setStage('completed');
           if (!completedSessionRef.current) {
             completedSessionRef.current = true;
             triggerSuccessHaptic();
@@ -220,7 +227,58 @@ export default function BreatheScreen({ navigation }: any) {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isRunning, selectedSeconds]);
+  }, [isRunning, selectedSeconds, reduceMotion]);
+
+  useEffect(() => {
+    if (stage !== 'completed') return;
+    if (reduceMotion) {
+      completionOpacity.setValue(1);
+      completionTitleAnim.setValue(1);
+      completionSubAnim.setValue(1);
+      completionBtnAnims.setValue(1);
+      return;
+    }
+
+    completionOpacity.setValue(0);
+    completionTitleAnim.setValue(0);
+    completionSubAnim.setValue(0);
+    completionBtnAnims.setValue(0);
+
+    Animated.timing(completionOpacity, {
+      toValue: 1,
+      duration: 280,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+
+    Animated.stagger(90, [
+      Animated.spring(completionTitleAnim, {
+        toValue: 1,
+        friction: 8,
+        tension: 65,
+        useNativeDriver: true,
+      }),
+      Animated.spring(completionSubAnim, {
+        toValue: 1,
+        friction: 8,
+        tension: 65,
+        useNativeDriver: true,
+      }),
+      Animated.spring(completionBtnAnims, {
+        toValue: 1,
+        friction: 8,
+        tension: 60,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [
+    stage,
+    reduceMotion,
+    completionOpacity,
+    completionTitleAnim,
+    completionSubAnim,
+    completionBtnAnims,
+  ]);
 
   const progressAnimatedProps = useAnimatedProps(() => {
     const totalProgress = (phaseIndexValue.value + progress.value) / PHASES.length;
@@ -256,30 +314,78 @@ export default function BreatheScreen({ navigation }: any) {
     triggerSelectionHaptic();
     completedSessionRef.current = false;
     setIsRunning(false);
-    setCompleted(false);
     setSelectedSeconds(secs);
     setTimeLeft(secs);
     trackTrialAction('breathe_duration_selected', { durationSeconds: secs });
   };
 
-  const handleToggleRun = () => {
+  const handleStartSession = () => {
     triggerImpactHaptic('light');
-    if (completed) {
-      completedSessionRef.current = false;
-      setCompleted(false);
-      setTimeLeft(selectedSeconds);
-      setIsRunning(true);
-      trackTrialAction('breathe_restarted', { durationSeconds: selectedSeconds });
-      return;
-    }
+    completedSessionRef.current = false;
+    setTimeLeft(selectedSeconds);
+    progress.value = 0;
+    phaseIndexValue.value = 0;
+    configureSmoothLayout(reduceMotion, 240);
+    setStage('active');
+    setIsRunning(true);
+    trackTrialAction('breathe_started', { durationSeconds: selectedSeconds });
+  };
 
+  const handleTogglePause = () => {
+    triggerImpactHaptic('light');
     const nextRunning = !isRunning;
     setIsRunning(nextRunning);
-    trackTrialAction(nextRunning ? 'breathe_started' : 'breathe_paused', {
+    trackTrialAction(nextRunning ? 'breathe_resumed' : 'breathe_paused', {
       durationSeconds: selectedSeconds,
       remainingSeconds: timeLeft,
     });
   };
+
+  const handleEndSession = () => {
+    triggerImpactHaptic('light');
+    setIsRunning(false);
+    completedSessionRef.current = false;
+    progress.value = 0;
+    phaseIndexValue.value = 0;
+    setTimeLeft(selectedSeconds);
+    configureSmoothLayout(reduceMotion, 240);
+    setStage('setup');
+    trackTrialAction('breathe_ended_early', {
+      durationSeconds: selectedSeconds,
+      remainingSeconds: timeLeft,
+    });
+  };
+
+  const handlePracticeAgain = () => {
+    triggerImpactHaptic('light');
+    completedSessionRef.current = false;
+    progress.value = 0;
+    phaseIndexValue.value = 0;
+    setTimeLeft(selectedSeconds);
+    configureSmoothLayout(reduceMotion, 240);
+    setStage('setup');
+    trackTrialAction('breathe_restarted', { durationSeconds: selectedSeconds });
+  };
+
+  const handleReturnHome = () => {
+    triggerImpactHaptic('light');
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'MainTabs', params: { screen: 'Home' } }],
+    });
+  };
+
+  const getCompletionAnimStyle = (anim: Animated.Value, distance = 20) => ({
+    opacity: anim,
+    transform: [
+      {
+        translateY: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [distance, 0],
+        }),
+      },
+    ],
+  });
 
   const formatClock = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -315,207 +421,351 @@ export default function BreatheScreen({ navigation }: any) {
           },
         ]}
       >
-        <View style={styles.headerRow}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={[
-              styles.backBtn,
-              CARD_SHADOW,
-              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <Feather name="arrow-left" size={20} color={COLORS.textPrimary} />
-          </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: COLORS.textPrimary }]}>
-            Box Breathing
-          </Text>
-          <View style={{ width: 42 }} />
-        </View>
-
-        <View style={styles.presetRow}>
-          {CYCLES.map((c) => {
-            const active = selectedSeconds === c.seconds;
-            return (
+        {stage === 'setup' && (
+          <>
+            <View style={styles.headerRow}>
               <TouchableOpacity
-                key={c.seconds}
-                onPress={() => handleSelectDuration(c.seconds)}
+                onPress={() => navigation.goBack()}
                 style={[
-                  styles.presetPill,
+                  styles.backBtn,
+                  CARD_SHADOW,
+                  { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+              >
+                <Feather name="arrow-left" size={20} color={COLORS.textPrimary} />
+              </TouchableOpacity>
+              <Text style={[styles.headerTitle, { color: COLORS.textPrimary }]}>
+                Box Breathing
+              </Text>
+              <View style={{ width: 42 }} />
+            </View>
+
+            <View style={styles.setupCenter}>
+              <View
+                style={[
+                  styles.setupOrbBadge,
+                  CARD_SHADOW,
                   {
-                    backgroundColor: active
-                      ? COLORS.accentElectricBlue
-                      : COLORS.surfaceCard,
-                    borderColor: active ? COLORS.accentElectricBlue : COLORS.border,
+                    backgroundColor: isDark ? COLORS.accentSoft : COLORS.surfaceCard,
+                    borderColor: COLORS.accentSoftBorder,
                   },
                 ]}
               >
-                <Text
+                <Feather name="wind" size={34} color={COLORS.primaryAccent} />
+              </View>
+              <Text style={[styles.setupTitle, { color: COLORS.textPrimary }]}>
+                Choose your duration
+              </Text>
+              <Text style={[styles.setupSubtitle, { color: COLORS.textSecondary }]}>
+                Follow the 4-second rhythm: Inhale, Hold, Exhale, and Rest.
+              </Text>
+
+              <View style={styles.presetRow}>
+                {CYCLES.map((c) => {
+                  const active = selectedSeconds === c.seconds;
+                  return (
+                    <TouchableOpacity
+                      key={c.seconds}
+                      onPress={() => handleSelectDuration(c.seconds)}
+                      style={[
+                        styles.presetPill,
+                        {
+                          backgroundColor: active
+                            ? COLORS.accentElectricBlue
+                            : COLORS.surfaceCard,
+                          borderColor: active ? COLORS.accentElectricBlue : COLORS.border,
+                        },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text
+                        style={[
+                          styles.presetText,
+                          { color: active ? '#FFFFFF' : COLORS.textSecondary },
+                        ]}
+                      >
+                        {c.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <TouchableOpacity
+              onPress={handleStartSession}
+              style={[
+                styles.primaryBtn,
+                { backgroundColor: COLORS.accentElectricBlue },
+              ]}
+              activeOpacity={0.88}
+              accessibilityRole="button"
+              accessibilityLabel="Start breathing session"
+            >
+              <Feather name="play" size={18} color="#FFFFFF" />
+              <Text style={styles.primaryBtnText}>Start Breathing</Text>
+            </TouchableOpacity>
+          </>
+        )}
+
+        {stage === 'active' && (
+          <>
+            <View style={styles.activeTopRow}>
+              <Text style={[styles.activeBadgeText, { color: COLORS.textSecondary }]}>
+                BOX BREATHING · {Math.round(selectedSeconds / 60)} MIN
+              </Text>
+            </View>
+
+            <View style={styles.centerStage}>
+              {/* Rounded-Square Box Breathing Frame + 3D Calm Orb */}
+              <Reanimated.View
+                style={[
+                  styles.boxStage,
+                  { width: circleSize, height: circleSize },
+                  boxFrameAnimatedStyle,
+                ]}
+              >
+                <Svg
+                  width={circleSize}
+                  height={circleSize}
+                  viewBox="0 0 210 210"
+                  style={styles.svgOverlay}
+                >
+                  {/* Track */}
+                  <Path
+                    d={BOX_PATH}
+                    fill="none"
+                    stroke={isDark ? 'rgba(25, 207, 240, 0.16)' : 'rgba(8, 126, 245, 0.14)'}
+                    strokeWidth={13}
+                    strokeLinejoin="round"
+                  />
+                  {/* Soft luminous outer glow on active trace */}
+                  <AnimatedPath
+                    d={BOX_PATH}
+                    fill="none"
+                    stroke={COLORS.primaryAccent}
+                    strokeOpacity={0.22}
+                    strokeWidth={20}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray={pathLength}
+                    animatedProps={progressAnimatedProps}
+                  />
+                  {/* Crisp clockwise progress trace */}
+                  <AnimatedPath
+                    d={BOX_PATH}
+                    fill="none"
+                    stroke={COLORS.primaryAccent}
+                    strokeWidth={13}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray={pathLength}
+                    animatedProps={progressAnimatedProps}
+                  />
+                </Svg>
+
+                {/* Centered 3D-shaded breathing orb with calm closed-eye smile */}
+                <Reanimated.View
                   style={[
-                    styles.presetText,
-                    { color: active ? '#FFFFFF' : COLORS.textSecondary },
+                    styles.orbWrap,
+                    {
+                      width: Math.round(circleSize * 0.56),
+                      height: Math.round(circleSize * 0.56),
+                    },
+                    circleAnimatedStyle,
                   ]}
                 >
-                  {c.label}
+                  <Svg width="100%" height="100%" viewBox="0 0 120 120">
+                    <Circle
+                      cx={60}
+                      cy={60}
+                      r={54}
+                      fill={isDark ? '#173668' : '#EBF3FF'}
+                      stroke={isDark ? 'rgba(25, 207, 240, 0.28)' : 'rgba(8, 126, 245, 0.22)'}
+                      strokeWidth={2}
+                    />
+                    {/* Lower-right crescent 3D shadow */}
+                    <Path
+                      d="M 101 25 A 54 54 0 0 1 25 101 A 50 50 0 0 0 101 25 Z"
+                      fill={isDark ? 'rgba(5, 13, 38, 0.45)' : 'rgba(8, 126, 245, 0.16)'}
+                    />
+                    {/* Calm closed eyes */}
+                    <Path
+                      d="M 38 44 Q 44 50 50 44"
+                      fill="none"
+                      stroke={isDark ? '#19CFF0' : '#087EF5'}
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                    />
+                    <Path
+                      d="M 70 44 Q 76 50 82 44"
+                      fill="none"
+                      stroke={isDark ? '#19CFF0' : '#087EF5'}
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                    />
+                    {/* Gentle serene smile */}
+                    <Path
+                      d="M 52 57 Q 60 62 68 57"
+                      fill="none"
+                      stroke={isDark ? '#FFFFFF' : '#101E42'}
+                      strokeWidth={2.6}
+                      strokeLinecap="round"
+                    />
+                  </Svg>
+                </Reanimated.View>
+              </Reanimated.View>
+
+              {/* Dynamic ground shadow reacting to orb lift */}
+              <Reanimated.View
+                style={[
+                  styles.groundShadow,
+                  {
+                    width: Math.round(circleSize * 0.5),
+                    backgroundColor: isDark ? '#03081B' : 'rgba(16, 30, 66, 0.24)',
+                  },
+                  groundShadowStyle,
+                ]}
+              />
+
+              <Text style={[styles.phaseName, { color: COLORS.primaryAccent }]}>
+                {activePhase.name}
+              </Text>
+              <Text style={[styles.clockText, { color: COLORS.textPrimary }]}>
+                {formatClock(timeLeft)}
+              </Text>
+
+              <Animated.Text
+                style={[
+                  styles.instructionText,
+                  { color: COLORS.textSecondary, opacity: instructionFade },
+                ]}
+              >
+                {activePhase.instruction}
+              </Animated.Text>
+            </View>
+
+            <View style={styles.activeControlsRow}>
+              <TouchableOpacity
+                onPress={handleTogglePause}
+                style={[
+                  styles.controlBtn,
+                  { backgroundColor: COLORS.accentElectricBlue },
+                ]}
+                activeOpacity={0.88}
+                accessibilityRole="button"
+                accessibilityLabel={isRunning ? 'Pause session' : 'Resume session'}
+              >
+                <Feather name={isRunning ? 'pause' : 'play'} size={18} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>
+                  {isRunning ? 'Pause' : 'Resume'}
                 </Text>
               </TouchableOpacity>
-            );
-          })}
-        </View>
 
-        <View style={styles.centerStage}>
-          {/* Rounded-Square Box Breathing Frame + 3D Calm Orb */}
-          <Reanimated.View
-            style={[
-              styles.boxStage,
-              { width: circleSize, height: circleSize },
-              boxFrameAnimatedStyle,
-            ]}
-          >
-            <Svg
-              width={circleSize}
-              height={circleSize}
-              viewBox="0 0 210 210"
-              style={styles.svgOverlay}
+              <TouchableOpacity
+                onPress={handleEndSession}
+                style={[
+                  styles.controlBtn,
+                  styles.endBtn,
+                  {
+                    backgroundColor: COLORS.surfaceCard,
+                    borderColor: COLORS.border,
+                  },
+                ]}
+                activeOpacity={0.88}
+                accessibilityRole="button"
+                accessibilityLabel="End breathing session"
+              >
+                <Feather name="square" size={16} color={COLORS.textPrimary} />
+                <Text style={[styles.endBtnText, { color: COLORS.textPrimary }]}>
+                  End Session
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
+
+        {stage === 'completed' && (
+          <Animated.View style={[styles.thankYouArea, { opacity: completionOpacity }]}>
+            <View style={styles.thankYouCenter}>
+              <View
+                style={[
+                  styles.completionBadge,
+                  CARD_SHADOW,
+                  {
+                    backgroundColor: isDark ? COLORS.accentSoft : COLORS.surfaceCard,
+                    borderColor: COLORS.accentSoftBorder,
+                  },
+                ]}
+              >
+                <Feather name="check" size={32} color={COLORS.primaryAccent} />
+              </View>
+
+              <Animated.Text
+                style={[
+                  styles.thankYouTitle,
+                  { color: COLORS.textPrimary },
+                  getCompletionAnimStyle(completionTitleAnim, 20),
+                ]}
+                accessibilityRole="header"
+                maxFontSizeMultiplier={1.25}
+              >
+                Breathing completed!
+              </Animated.Text>
+
+              <Animated.Text
+                style={[
+                  styles.thankYouSubtitle,
+                  { color: COLORS.textSecondary },
+                  getCompletionAnimStyle(completionSubAnim, 20),
+                ]}
+                maxFontSizeMultiplier={1.25}
+              >
+                Nice work taking a calm pause. Your session has been added to today’s progress.
+              </Animated.Text>
+            </View>
+
+            <Animated.View
+              style={[styles.thankYouActions, getCompletionAnimStyle(completionBtnAnims, 28)]}
             >
-              {/* Track */}
-              <Path
-                d={BOX_PATH}
-                fill="none"
-                stroke={isDark ? 'rgba(25, 207, 240, 0.16)' : 'rgba(8, 126, 245, 0.14)'}
-                strokeWidth={13}
-                strokeLinejoin="round"
-              />
-              {/* Soft luminous outer glow on active trace */}
-              <AnimatedPath
-                d={BOX_PATH}
-                fill="none"
-                stroke={COLORS.primaryAccent}
-                strokeOpacity={0.22}
-                strokeWidth={20}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray={pathLength}
-                animatedProps={progressAnimatedProps}
-              />
-              {/* Crisp clockwise progress trace */}
-              <AnimatedPath
-                d={BOX_PATH}
-                fill="none"
-                stroke={COLORS.primaryAccent}
-                strokeWidth={13}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray={pathLength}
-                animatedProps={progressAnimatedProps}
-              />
-            </Svg>
+              <TouchableOpacity
+                onPress={handleReturnHome}
+                style={[
+                  styles.primaryBtn,
+                  { backgroundColor: COLORS.accentElectricBlue },
+                ]}
+                activeOpacity={0.88}
+                accessibilityRole="button"
+                accessibilityLabel="Return to Home screen"
+              >
+                <Feather name="home" size={18} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>Return to Home</Text>
+              </TouchableOpacity>
 
-            {/* Centered 3D-shaded breathing orb with calm closed-eye smile */}
-            <Reanimated.View
-              style={[
-                styles.orbWrap,
-                {
-                  width: Math.round(circleSize * 0.56),
-                  height: Math.round(circleSize * 0.56),
-                },
-                circleAnimatedStyle,
-              ]}
-            >
-              <Svg width="100%" height="100%" viewBox="0 0 120 120">
-                <Circle
-                  cx={60}
-                  cy={60}
-                  r={54}
-                  fill={isDark ? '#173668' : '#EBF3FF'}
-                  stroke={isDark ? 'rgba(25, 207, 240, 0.28)' : 'rgba(8, 126, 245, 0.22)'}
-                  strokeWidth={2}
-                />
-                {/* Lower-right crescent 3D shadow */}
-                <Path
-                  d="M 101 25 A 54 54 0 0 1 25 101 A 50 50 0 0 0 101 25 Z"
-                  fill={isDark ? 'rgba(5, 13, 38, 0.45)' : 'rgba(8, 126, 245, 0.16)'}
-                />
-                {/* Calm closed eyes */}
-                <Path
-                  d="M 38 44 Q 44 50 50 44"
-                  fill="none"
-                  stroke={isDark ? '#19CFF0' : '#087EF5'}
-                  strokeWidth={3}
-                  strokeLinecap="round"
-                />
-                <Path
-                  d="M 70 44 Q 76 50 82 44"
-                  fill="none"
-                  stroke={isDark ? '#19CFF0' : '#087EF5'}
-                  strokeWidth={3}
-                  strokeLinecap="round"
-                />
-                {/* Gentle serene smile */}
-                <Path
-                  d="M 52 57 Q 60 62 68 57"
-                  fill="none"
-                  stroke={isDark ? '#FFFFFF' : '#101E42'}
-                  strokeWidth={2.6}
-                  strokeLinecap="round"
-                />
-              </Svg>
-            </Reanimated.View>
-          </Reanimated.View>
-
-          {/* Dynamic ground shadow reacting to orb lift */}
-          <Reanimated.View
-            style={[
-              styles.groundShadow,
-              {
-                width: Math.round(circleSize * 0.5),
-                backgroundColor: isDark ? '#03081B' : 'rgba(16, 30, 66, 0.24)',
-              },
-              groundShadowStyle,
-            ]}
-          />
-
-          <Text style={[styles.phaseName, { color: COLORS.primaryAccent }]}>
-            {completed ? 'Complete' : activePhase.name}
-          </Text>
-          <Text style={[styles.clockText, { color: COLORS.textPrimary }]}>
-            {formatClock(timeLeft)}
-          </Text>
-
-          <Animated.Text
-            style={[
-              styles.instructionText,
-              { color: COLORS.textSecondary, opacity: instructionFade },
-            ]}
-          >
-            {completed
-              ? 'Nice work taking a calm pause today.'
-              : activePhase.instruction}
-          </Animated.Text>
-        </View>
-
-        <TouchableOpacity
-          onPress={handleToggleRun}
-          style={[
-            styles.primaryBtn,
-            { backgroundColor: COLORS.accentElectricBlue },
-          ]}
-          activeOpacity={0.88}
-        >
-          <Feather
-            name={completed ? 'rotate-ccw' : isRunning ? 'pause' : 'play'}
-            size={18}
-            color="#FFFFFF"
-          />
-          <Text style={styles.primaryBtnText}>
-            {completed
-              ? 'Practice Again'
-              : isRunning
-                ? 'Pause Session'
-                : 'Start Breathing'}
-          </Text>
-        </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handlePracticeAgain}
+                style={[
+                  styles.secondaryBtn,
+                  {
+                    backgroundColor: COLORS.surfaceCard,
+                    borderColor: COLORS.border,
+                  },
+                ]}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Practice again"
+              >
+                <Feather name="rotate-ccw" size={16} color={COLORS.textPrimary} />
+                <Text style={[styles.endBtnText, { color: COLORS.textPrimary }]}>
+                  Practice Again
+                </Text>
+              </TouchableOpacity>
+            </Animated.View>
+          </Animated.View>
+        )}
       </Animated.View>
     </LinearGradient>
   );
@@ -538,7 +788,109 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: { fontSize: 20, fontFamily: 'Manrope_800ExtraBold' },
-  presetRow: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  presetRow: { flexDirection: 'row', gap: 10, width: '100%', marginTop: 24 },
+  setupCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  setupOrbBadge: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  setupTitle: {
+    fontSize: 24,
+    fontFamily: 'Manrope_800ExtraBold',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  setupSubtitle: {
+    fontSize: 14.5,
+    fontFamily: 'Manrope_500Medium',
+    textAlign: 'center',
+    lineHeight: 22,
+    paddingHorizontal: 12,
+  },
+  activeTopRow: {
+    alignItems: 'center',
+    paddingTop: 6,
+  },
+  activeBadgeText: {
+    fontSize: 12,
+    fontFamily: 'Manrope_700Bold',
+    letterSpacing: 1.2,
+  },
+  activeControlsRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  controlBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 16,
+    borderRadius: RADIUS.lg,
+  },
+  endBtn: {
+    borderWidth: 1,
+  },
+  endBtnText: {
+    fontSize: 15,
+    fontFamily: 'Manrope_700Bold',
+  },
+  thankYouArea: {
+    flex: 1,
+    justifyContent: 'space-between',
+    paddingTop: 32,
+  },
+  thankYouCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  completionBadge: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 22,
+  },
+  thankYouTitle: {
+    fontSize: 26,
+    fontFamily: 'Manrope_800ExtraBold',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  thankYouSubtitle: {
+    fontSize: 14.5,
+    fontFamily: 'Manrope_500Medium',
+    textAlign: 'center',
+    lineHeight: 22,
+    paddingHorizontal: 12,
+  },
+  thankYouActions: {
+    gap: 12,
+  },
+  secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 15,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+  },
   presetPill: {
     flex: 1,
     paddingVertical: 10,
