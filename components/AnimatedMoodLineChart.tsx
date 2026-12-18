@@ -139,6 +139,8 @@ export default function AnimatedMoodLineChart({
   });
 
   const gridLevels = [5, 4, 3, 2, 1];
+  const pointSpacing = coords.length > 1 ? plotW / (coords.length - 1) : plotW;
+  const labelStep = Math.max(1, Math.ceil(54 / Math.max(1, pointSpacing)));
 
   return (
     <View style={{ width, height }}>
@@ -159,29 +161,34 @@ export default function AnimatedMoodLineChart({
           );
         })}
 
-        {/* Stationary vertical guide lines & X-axis labels */}
-        {coords.map((pt, idx) => (
-          <React.Fragment key={'v-' + idx}>
-            <Line
-              x1={pt.x}
-              y1={padTop}
-              x2={pt.x}
-              y2={padTop + plotH}
-              stroke={gridColor}
-              strokeWidth={1}
-            />
-            <SvgText
-              x={pt.x}
-              y={height - 8}
-              fill={labelColor}
-              fontSize={10}
-              fontFamily="Manrope_600SemiBold"
-              textAnchor="middle"
-            >
-              {pt.label}
-            </SvgText>
-          </React.Fragment>
-        ))}
+        {/* Stationary vertical guide lines & X-axis labels (auto-thinned when compressed) */}
+        {coords.map((pt, idx) => {
+          const showLabel = idx % labelStep === 0 || idx === coords.length - 1;
+          return (
+            <React.Fragment key={'v-' + idx}>
+              <Line
+                x1={pt.x}
+                y1={padTop}
+                x2={pt.x}
+                y2={padTop + plotH}
+                stroke={gridColor}
+                strokeWidth={1}
+              />
+              {showLabel && (
+                <SvgText
+                  x={pt.x}
+                  y={height - 8}
+                  fill={labelColor}
+                  fontSize={10}
+                  fontFamily="Manrope_600SemiBold"
+                  textAnchor="middle"
+                >
+                  {pt.label}
+                </SvgText>
+              )}
+            </React.Fragment>
+          );
+        })}
 
         {/* Animated graph line drawing left to right */}
         {pathD.length > 0 && (

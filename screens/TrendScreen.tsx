@@ -22,7 +22,7 @@ import AnimatedMoodLineChart from '../components/AnimatedMoodLineChart';
 import EntryDetailModal from '../components/EntryDetailModal';
 import AnimatedCountUp from '../components/AnimatedCountUp';
 import { configureSmoothLayout } from '../utils/layoutAnimation';
-import { MOTION_DURATION, REANIMATED_EASING } from '../utils/motion';
+import { REANIMATED_EASING } from '../utils/motion';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
 import { SkeletonBox, SkeletonText, TrendScreenSkeleton } from '../components/Skeleton';
 import {
@@ -370,6 +370,10 @@ export default function TrendScreen() {
 
   const datasetShiftAnim = useRef(new Animated.Value(1)).current;
   const chartSweepProgress = useSharedValue(1);
+  const [chartZoom, setChartZoom] = useState(1);
+  const [isPinching, setIsPinching] = useState(false);
+  const pinchStartDistRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef(1);
   const isFirstDatasetRender = useRef(true);
   const chartScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
@@ -412,7 +416,7 @@ export default function TrendScreen() {
         entranceAnims.forEach((a) => a.setValue(0));
         chartSweepProgress.value = 0;
         chartSweepProgress.value = withTiming(1, {
-          duration: MOTION_DURATION.deliberate,
+          duration: 1650,
           easing: REANIMATED_EASING.standardOut,
         });
 
@@ -480,7 +484,7 @@ export default function TrendScreen() {
 
     chartSweepProgress.value = 0;
     chartSweepProgress.value = withTiming(1, {
-      duration: MOTION_DURATION.deliberate,
+      duration: 1650,
       easing: REANIMATED_EASING.standardOut,
     });
 
@@ -683,7 +687,38 @@ export default function TrendScreen() {
     ],
   });
 
-  const chartWidth = Math.max(width - 96, timeSeries.length * 88);
+  const chartWidth = Math.max(width - 96, Math.round(timeSeries.length * 88 * chartZoom));
+
+  const handleChartTouchStart = (e: any) => {
+    const touches = e.nativeEvent?.touches;
+    if (touches && touches.length === 2) {
+      const dx = touches[0].pageX - touches[1].pageX;
+      const dy = touches[0].pageY - touches[1].pageY;
+      pinchStartDistRef.current = Math.hypot(dx, dy);
+      pinchStartZoomRef.current = chartZoom;
+      setIsPinching(true);
+    }
+  };
+
+  const handleChartTouchMove = (e: any) => {
+    const touches = e.nativeEvent?.touches;
+    if (touches && touches.length === 2 && pinchStartDistRef.current) {
+      const dx = touches[0].pageX - touches[1].pageX;
+      const dy = touches[0].pageY - touches[1].pageY;
+      const dist = Math.hypot(dx, dy);
+      const ratio = dist / Math.max(1, pinchStartDistRef.current);
+      const nextZoom = Math.min(1.8, Math.max(0.32, pinchStartZoomRef.current * ratio));
+      setChartZoom(nextZoom);
+    }
+  };
+
+  const handleChartTouchEnd = (e: any) => {
+    const touches = e.nativeEvent?.touches;
+    if (!touches || touches.length < 2) {
+      pinchStartDistRef.current = null;
+      if (isPinching) setIsPinching(false);
+    }
+  };
 
   const isSelectionMode = selectedForDelete.length > 0;
   const chartLineColor = isDark ? '25, 207, 240' : '8, 126, 245';
@@ -867,8 +902,13 @@ export default function TrendScreen() {
                   <ScrollView
                     ref={chartScrollRef}
                     horizontal
+                    scrollEnabled={!isPinching}
                     showsHorizontalScrollIndicator={false}
                     style={{ flex: 1 }}
+                    onTouchStart={handleChartTouchStart}
+                    onTouchMove={handleChartTouchMove}
+                    onTouchEnd={handleChartTouchEnd}
+                    onTouchCancel={handleChartTouchEnd}
                   >
                     <AnimatedMoodLineChart
                       points={timeSeries}
