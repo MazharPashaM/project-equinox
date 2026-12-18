@@ -121,6 +121,7 @@ export default function CustomTabBar({ state, navigation }: any) {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [fabCoords, setFabCoords] = useState<{ x: number; y: number } | null>(null);
   const fabAnchorRef = useRef<React.ComponentRef<typeof View>>(null);
+  const modalRootRef = useRef<React.ComponentRef<typeof View>>(null);
 
   // UI-thread Reanimated values for silky 60/120fps tab indicator
   const activeIndex = useSharedValue(state.index);
@@ -209,15 +210,20 @@ export default function CustomTabBar({ state, navigation }: any) {
     };
   });
 
+  const syncFabOverlayPosition = () => {
+    modalRootRef.current?.measureInWindow((rx: number, ry: number) => {
+      fabAnchorRef.current?.measureInWindow((fx: number, fy: number) => {
+        if (fx > 0 || fy > 0) {
+          setFabCoords({ x: fx - rx, y: fy - ry });
+        }
+      });
+    });
+  };
+
   const toggleMenu = () => {
     if (isMenuOpen) {
       closeMenu();
     } else {
-      fabAnchorRef.current?.measureInWindow((x, y) => {
-        if (x > 0 || y > 0) {
-          setFabCoords({ x, y });
-        }
-      });
       setModalVisible(true);
       setIsMenuOpen(true);
       if (reduceMotion) {
@@ -247,7 +253,9 @@ export default function CustomTabBar({ state, navigation }: any) {
         useNativeDriver: true,
         friction: 8,
         tension: 70,
-      }).start(() => setModalVisible(false));
+      }).start(({ finished }) => {
+        if (finished) setModalVisible(false);
+      });
     }
   };
 
@@ -337,7 +345,12 @@ export default function CustomTabBar({ state, navigation }: any) {
         animationType="none"
         onRequestClose={() => closeMenu()}
       >
-        <View style={styles.modalRoot}>
+        <View
+          ref={modalRootRef}
+          collapsable={false}
+          onLayout={syncFabOverlayPosition}
+          style={styles.modalRoot}
+        >
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
