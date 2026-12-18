@@ -18,6 +18,46 @@ import { SkeletonBox } from './Skeleton';
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 const TRACK_HEIGHT = 12;
 
+function buildWavePath(
+  fillX: number,
+  phase: number,
+  isReduced: boolean,
+  ampBoost: number
+) {
+  'worklet';
+  if (fillX <= 1) return 'M 0 0 L 0 0 Z';
+
+  const topY = 0;
+  const bottomY = TRACK_HEIGHT;
+  const midY = TRACK_HEIGHT / 2;
+  const waveAmp = isReduced ? 0 : 2.1 * ampBoost;
+  const baseTopY = isReduced ? topY : topY + waveAmp;
+  const edgeAmp = isReduced ? 0 : 3.2 * ampBoost;
+
+  const q1x = fillX * 0.2;
+  const q2x = fillX * 0.45;
+  const q3x = fillX * 0.7;
+  const q4x = fillX * 0.88;
+  const y1 = baseTopY + Math.sin(phase + 0.6) * waveAmp;
+  const y2 = baseTopY + Math.sin(phase + 2.2) * waveAmp;
+  const y3 = baseTopY + Math.sin(phase + 3.8) * waveAmp;
+  const y4 = baseTopY + Math.sin(phase + 5.1) * waveAmp;
+
+  let d = `M 0 ${baseTopY.toFixed(2)}`;
+  d += ` Q ${q1x.toFixed(2)} ${y1.toFixed(2)} ${q2x.toFixed(2)} ${y2.toFixed(2)}`;
+  d += ` Q ${q3x.toFixed(2)} ${y3.toFixed(2)} ${q4x.toFixed(2)} ${y4.toFixed(2)}`;
+  d += ` L ${fillX.toFixed(2)} ${baseTopY.toFixed(2)}`;
+
+  const crest1X = Math.max(0, fillX + Math.sin(phase) * edgeAmp);
+  const crest2X = Math.max(0, fillX - Math.sin(phase + 1.45) * edgeAmp);
+  const bottomEdgeX = Math.max(0, fillX + Math.sin(phase + 2.5) * (edgeAmp * 0.65));
+
+  d += ` Q ${crest1X.toFixed(2)} ${(TRACK_HEIGHT * 0.25).toFixed(2)} ${fillX.toFixed(2)} ${midY.toFixed(2)}`;
+  d += ` Q ${crest2X.toFixed(2)} ${(TRACK_HEIGHT * 0.75).toFixed(2)} ${bottomEdgeX.toFixed(2)} ${bottomY}`;
+  d += ` L 0 ${bottomY} Z`;
+  return d;
+}
+
 export interface DailyProgressData {
   moodCompletedToday: boolean;
   todayMoodLabel: string | null;
@@ -86,46 +126,6 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
     );
     return () => cancelAnimation(wavePhase);
   }, [isFocused, reduceMotion, targetProgress, wavePhase]);
-
-  const buildWavePath = (
-    fillX: number,
-    phase: number,
-    isReduced: boolean,
-    ampBoost = 1
-  ) => {
-    'worklet';
-    if (fillX <= 1) return 'M 0 0 L 0 0 Z';
-
-    const topY = 0;
-    const bottomY = TRACK_HEIGHT;
-    const midY = TRACK_HEIGHT / 2;
-    const waveAmp = isReduced ? 0 : 2.1 * ampBoost;
-    const baseTopY = isReduced ? topY : topY + waveAmp;
-    const edgeAmp = isReduced ? 0 : 3.2 * ampBoost;
-
-    const q1x = fillX * 0.2;
-    const q2x = fillX * 0.45;
-    const q3x = fillX * 0.7;
-    const q4x = fillX * 0.88;
-    const y1 = baseTopY + Math.sin(phase + 0.6) * waveAmp;
-    const y2 = baseTopY + Math.sin(phase + 2.2) * waveAmp;
-    const y3 = baseTopY + Math.sin(phase + 3.8) * waveAmp;
-    const y4 = baseTopY + Math.sin(phase + 5.1) * waveAmp;
-
-    let d = `M 0 ${baseTopY.toFixed(2)}`;
-    d += ` Q ${q1x.toFixed(2)} ${y1.toFixed(2)} ${q2x.toFixed(2)} ${y2.toFixed(2)}`;
-    d += ` Q ${q3x.toFixed(2)} ${y3.toFixed(2)} ${q4x.toFixed(2)} ${y4.toFixed(2)}`;
-    d += ` L ${fillX.toFixed(2)} ${baseTopY.toFixed(2)}`;
-
-    const crest1X = Math.max(0, fillX + Math.sin(phase) * edgeAmp);
-    const crest2X = Math.max(0, fillX - Math.sin(phase + 1.45) * edgeAmp);
-    const bottomEdgeX = Math.max(0, fillX + Math.sin(phase + 2.5) * (edgeAmp * 0.65));
-
-    d += ` Q ${crest1X.toFixed(2)} ${(TRACK_HEIGHT * 0.25).toFixed(2)} ${fillX.toFixed(2)} ${midY.toFixed(2)}`;
-    d += ` Q ${crest2X.toFixed(2)} ${(TRACK_HEIGHT * 0.75).toFixed(2)} ${bottomEdgeX.toFixed(2)} ${bottomY}`;
-    d += ` L 0 ${bottomY} Z`;
-    return d;
-  };
 
   const waveAnimatedProps = useAnimatedProps(() => {
     const fillX = trackWidth * progressSV.value;
