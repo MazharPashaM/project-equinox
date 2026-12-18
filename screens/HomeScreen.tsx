@@ -21,6 +21,7 @@ import PressableCard from '../components/PressableCard';
 import DailyProgressRow, { DailyProgressData } from '../components/DailyProgressRow';
 import FirstTimeGuideModal, { FIRST_TIME_GUIDE_KEY } from '../components/FirstTimeGuideModal';
 import MotionSection from '../components/MotionSection';
+import TabTransitionView from '../components/TabTransitionView';
 import { SENSITIVE_STORAGE_KEYS, getSensitiveJson } from '../utils/secureStorage';
 import { loadActiveCheckins } from '../utils/demoData';
 import { useResponsiveLayout } from '../utils/responsive';
@@ -447,24 +448,6 @@ export default function HomeScreen({ navigation }: any) {
 
   const weekDays = useMemo(() => buildWeekDays(currentDate), [currentDate]);
 
-  const getEntranceStyle = (animValue: Animated.Value, offset = 14) => ({
-    opacity: animValue,
-    transform: [
-      {
-        translateY: animValue.interpolate({
-          inputRange: [0, 1],
-          outputRange: [offset, 0],
-        }),
-      },
-      {
-        scale: animValue.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0.985, 1],
-        }),
-      },
-    ],
-  });
-
   const switchRotate = themeSwitchAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '180deg'],
@@ -479,7 +462,7 @@ export default function HomeScreen({ navigation }: any) {
 
   return (
     <>
-      <View style={styles.container}>
+      <TabTransitionView style={styles.container}>
         <AmbientBackground />
 
         <ScrollView
@@ -814,7 +797,7 @@ export default function HomeScreen({ navigation }: any) {
             </PressableCard>
           </MotionSection>
         </ScrollView>
-      </View>
+      </TabTransitionView>
 
       <FirstTimeGuideModal
         visible={showFirstTimeGuide}

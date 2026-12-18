@@ -96,17 +96,33 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
           initialRouteName={isFirstLaunch ? 'Onboarding' : 'MainTabs'}
           screenOptions={{
             headerShown: false,
-            animation: 'fade_from_bottom',
+            animation: 'fade',
             contentStyle: { backgroundColor: 'transparent' },
           }}
         >
           <Stack.Screen name="Onboarding" component={OnboardingScreen} />
           <Stack.Screen name="Greeting" component={GreetingScreen} />
-          <Stack.Screen name="CheckIn" component={CheckInScreen} />
+          <Stack.Screen
+            name="CheckIn"
+            component={CheckInScreen}
+            options={{ animation: 'slide_from_bottom' }}
+          />
           <Stack.Screen name="MainTabs" component={MainTabs} />
-          <Stack.Screen name="Breathe" component={BreatheScreen} />
-          <Stack.Screen name="Counsellor" component={CounsellorScreen} />
-          <Stack.Screen name="AddPhoto" component={AddPhotoScreen} />
+          <Stack.Screen
+            name="Breathe"
+            component={BreatheScreen}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="Counsellor"
+            component={CounsellorScreen}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="AddPhoto"
+            component={AddPhotoScreen}
+            options={{ animation: 'slide_from_bottom' }}
+          />
         </Stack.Navigator>
       </NavigationContainer>
     </>

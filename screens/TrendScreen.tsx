@@ -22,6 +22,7 @@ import MoodDonutChart from '../components/MoodDonutChart';
 import EntryDetailModal from '../components/EntryDetailModal';
 import AnimatedCountUp from '../components/AnimatedCountUp';
 import MotionSection from '../components/MotionSection';
+import TabTransitionView from '../components/TabTransitionView';
 import { SkeletonBox, SkeletonText, TrendScreenSkeleton } from '../components/Skeleton';
 import {
   AnalyticsPeriod,
@@ -637,18 +638,6 @@ export default function TrendScreen() {
     );
   };
 
-  const getEntranceStyle = (animValue: Animated.Value, offset = 12) => ({
-    opacity: animValue,
-    transform: [
-      {
-        translateY: animValue.interpolate({
-          inputRange: [0, 1],
-          outputRange: [offset, 0],
-        }),
-      },
-    ],
-  });
-
   const datasetAnimatedStyle = {
     opacity: datasetShiftAnim,
     transform: [
@@ -668,8 +657,8 @@ export default function TrendScreen() {
   const bottomPadding = Math.max(insets.bottom, 16) + 120;
 
   return (
-      <View style={styles.container}>
-        <AmbientBackground />
+    <TabTransitionView style={styles.container}>
+      <AmbientBackground />
 
         {/* Safe-area top scrim so scrolled content never collides with the status bar */}
         <LinearGradient
@@ -1243,7 +1232,7 @@ export default function TrendScreen() {
           </TouchableOpacity>
         </View>
       </SpringModal>
-    </View>
+    </TabTransitionView>
   );
 }
 

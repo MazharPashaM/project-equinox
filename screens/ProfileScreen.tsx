@@ -21,6 +21,7 @@ import FirstTimeGuideModal from '../components/FirstTimeGuideModal';
 import TrustedContactsSection from '../components/TrustedContactsSection';
 import AnimatedSwitch from '../components/AnimatedSwitch';
 import MotionSection from '../components/MotionSection';
+import TabTransitionView from '../components/TabTransitionView';
 import {
   saveTrialFeedback,
   trackTrialAction,
@@ -626,24 +627,6 @@ export default function ProfileScreen({ navigation }: any) {
     showNotice('Demo Mode Exited', 'Returned to your real local records.');
   };
 
-  const getSlideStyle = (animValue: Animated.Value) => ({
-    opacity: animValue,
-    transform: [
-      {
-        translateY: animValue.interpolate({
-          inputRange: [0, 1],
-          outputRange: [16, 0],
-        }),
-      },
-      {
-        scale: animValue.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0.985, 1],
-        }),
-      },
-    ],
-  });
-
   const switchRotate = themeSwitchAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '180deg'],
@@ -657,7 +640,7 @@ export default function ProfileScreen({ navigation }: any) {
   const bottomPadding = Math.max(insets.bottom, 16) + 124;
 
   return (
-      <View style={styles.container}>
+      <TabTransitionView style={styles.container}>
         <AmbientBackground />
 
         {/* Safe-area top scrim */}
@@ -1798,7 +1781,7 @@ export default function ProfileScreen({ navigation }: any) {
           <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>Got it</Text>
         </TouchableOpacity>
       </SpringModal>
-    </View>
+    </TabTransitionView>
   );
 }
 

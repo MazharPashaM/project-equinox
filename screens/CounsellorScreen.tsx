@@ -154,18 +154,6 @@ export default function CounsellorScreen({ navigation }: any) {
 
   const campusConfigured = isCampusSupportConfigured(campusSupport);
 
-  const getSlideStyle = (animValue: Animated.Value, translateYOffset = 14) => ({
-    opacity: animValue,
-    transform: [
-      {
-        translateY: animValue.interpolate({
-          inputRange: [0, 1],
-          outputRange: [translateYOffset, 0],
-        }),
-      },
-    ],
-  });
-
   const topPadding = Math.max(insets.top + 12, 24);
   const bottomPadding = Math.max(insets.bottom + 24, 36);
   const ctaGradient = isDark
