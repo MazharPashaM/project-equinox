@@ -398,7 +398,7 @@ export default function TrendScreen() {
     useCallback(() => {
       loadStorageRecords();
 
-      const entranceAnims = [animHeader, animOverview, animAi, animChart, animRecords];
+      const entranceAnims = [animHeader, animOverview, animChart, animAi, animRecords];
 
       if (reduceMotion) {
         slideAnim.setValue(0);
@@ -784,63 +784,7 @@ export default function TrendScreen() {
             </Animated.View>
           </Animated.View>
 
-          {/* Working AI Summary Card */}
-          <Animated.View style={getEntranceStyle(animAi, 12)}>
-            <Animated.View
-              style={[
-                styles.card,
-                CARD_SHADOW,
-                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-                datasetAnimatedStyle,
-              ]}
-            >
-            <View style={styles.cardHeader}>
-              <View style={styles.aiTitleGroup}>
-                <Ionicons name="sparkles" size={16} color={COLORS.primaryAccent} />
-                <Text style={[styles.cardTitle, { color: COLORS.textPrimary }]}>
-                  Pattern Observations
-                </Text>
-                <View style={[styles.sourceTag, { backgroundColor: COLORS.accentSoft }]}>
-                  <Text style={[styles.sourceTagText, { color: COLORS.primaryAccent }]}>
-                    {aiSource === 'remote_ai' ? 'AI Summary' : 'Local'}
-                  </Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                onPress={() => runAiSummary(true)}
-                disabled={isAiLoading}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel="Refresh AI Summary"
-              >
-                {isAiLoading ? (
-                  <SkeletonBox width={18} height={18} borderRadius={9} />
-                ) : (
-                  <Feather name="refresh-cw" size={15} color={COLORS.textSecondary} />
-                )}
-              </TouchableOpacity>
-            </View>
-
-            {isAiLoading && aiBullets.length === 0 ? (
-              <SkeletonText lines={3} widths={['92%', '85%', '72%']} lineHeight={13} gap={8} />
-            ) : (
-              aiBullets.map((bullet, idx) => (
-                <Text
-                  key={idx}
-                  style={[styles.aiBulletText, { color: COLORS.textSecondary }]}
-                >
-                  • {bullet}
-                </Text>
-              ))
-            )}
-            <Text style={[styles.cardSub, { color: COLORS.textMuted, marginTop: 6, fontSize: 11 }]}>
-              Descriptive observations based on your entries—not a clinical or medical conclusion.
-            </Text>
-            </Animated.View>
-          </Animated.View>
-
-          {/* Period Pills + Mood Over Time + Distribution */}
+          {/* Period Pills + Mood Over Time + Mood Distribution */}
           <Animated.View style={getEntranceStyle(animChart, 14)}>
             <View style={styles.periodRow}>
               {ANALYTICS_PERIODS.map((p) => {
@@ -876,7 +820,6 @@ export default function TrendScreen() {
                 <Text style={[styles.cardTitle, { color: COLORS.textPrimary }]}>
                   Mood Over Time
                 </Text>
-                <Text style={[styles.cardSub, { color: COLORS.textSecondary }]}>1–5</Text>
               </View>
 
               {timeSeries.length === 0 ? (
@@ -958,7 +901,7 @@ export default function TrendScreen() {
               ]}
             >
               <Text style={[styles.cardTitle, { color: COLORS.textPrimary, marginBottom: 12 }]}>
-                Distribution & Top Tags
+                Mood Distribution
               </Text>
 
               {distribution.total === 0 ? (
@@ -985,6 +928,62 @@ export default function TrendScreen() {
                   )}
                 </>
               )}
+            </Animated.View>
+          </Animated.View>
+
+          {/* Pattern Observations */}
+          <Animated.View style={getEntranceStyle(animAi, 12)}>
+            <Animated.View
+              style={[
+                styles.card,
+                CARD_SHADOW,
+                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                datasetAnimatedStyle,
+              ]}
+            >
+            <View style={styles.cardHeader}>
+              <View style={styles.aiTitleGroup}>
+                <Ionicons name="sparkles" size={16} color={COLORS.primaryAccent} />
+                <Text style={[styles.cardTitle, { color: COLORS.textPrimary }]}>
+                  Pattern Observations
+                </Text>
+                <View style={[styles.sourceTag, { backgroundColor: COLORS.accentSoft }]}>
+                  <Text style={[styles.sourceTagText, { color: COLORS.primaryAccent }]}>
+                    {aiSource === 'remote_ai' ? 'AI Summary' : 'Local'}
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => runAiSummary(true)}
+                disabled={isAiLoading}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Refresh AI Summary"
+              >
+                {isAiLoading ? (
+                  <SkeletonBox width={18} height={18} borderRadius={9} />
+                ) : (
+                  <Feather name="refresh-cw" size={15} color={COLORS.textSecondary} />
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {isAiLoading && aiBullets.length === 0 ? (
+              <SkeletonText lines={3} widths={['92%', '85%', '72%']} lineHeight={13} gap={8} />
+            ) : (
+              aiBullets.map((bullet, idx) => (
+                <Text
+                  key={idx}
+                  style={[styles.aiBulletText, { color: COLORS.textSecondary }]}
+                >
+                  • {bullet}
+                </Text>
+              ))
+            )}
+            <Text style={[styles.cardSub, { color: COLORS.textMuted, marginTop: 6, fontSize: 11 }]}>
+              Observational only · Not a diagnosis
+            </Text>
             </Animated.View>
           </Animated.View>
 

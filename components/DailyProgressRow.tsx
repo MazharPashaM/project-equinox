@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, AccessibilityInfo } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, FontAwesome5 } from '@expo/vector-icons';
-import Svg, { ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import Reanimated, {
   Easing as ReanimatedEasing,
   cancelAnimation,
@@ -17,8 +17,6 @@ import { SkeletonBox } from './Skeleton';
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 const TRACK_HEIGHT = 12;
-const SVG_PAD_Y = 6;
-const SVG_HEIGHT = TRACK_HEIGHT + SVG_PAD_Y * 2;
 
 export interface DailyProgressData {
   moodCompletedToday: boolean;
@@ -98,14 +96,13 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
     'worklet';
     if (fillX <= 1) return 'M 0 0 L 0 0 Z';
 
-    const topY = SVG_PAD_Y;
-    const bottomY = SVG_PAD_Y + TRACK_HEIGHT;
-    const midY = SVG_PAD_Y + TRACK_HEIGHT / 2;
-    const waveAmp = isReduced ? 0 : 1.65 * ampBoost;
+    const topY = 0;
+    const bottomY = TRACK_HEIGHT;
+    const midY = TRACK_HEIGHT / 2;
+    const waveAmp = isReduced ? 0 : 2.1 * ampBoost;
     const baseTopY = isReduced ? topY : topY + waveAmp;
-    const edgeAmp = isReduced ? 0 : 3.6 * ampBoost;
+    const edgeAmp = isReduced ? 0 : 3.2 * ampBoost;
 
-    // Observable smooth Bezier surface wave kept inside the clip bounds
     const q1x = fillX * 0.2;
     const q2x = fillX * 0.45;
     const q3x = fillX * 0.7;
@@ -120,13 +117,12 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
     d += ` Q ${q3x.toFixed(2)} ${y3.toFixed(2)} ${q4x.toFixed(2)} ${y4.toFixed(2)}`;
     d += ` L ${fillX.toFixed(2)} ${baseTopY.toFixed(2)}`;
 
-    // Prominent rounded liquid-wave leading edge
     const crest1X = Math.max(0, fillX + Math.sin(phase) * edgeAmp);
     const crest2X = Math.max(0, fillX - Math.sin(phase + 1.45) * edgeAmp);
     const bottomEdgeX = Math.max(0, fillX + Math.sin(phase + 2.5) * (edgeAmp * 0.65));
 
-    d += ` Q ${crest1X.toFixed(2)} ${(topY + TRACK_HEIGHT * 0.25).toFixed(2)} ${fillX.toFixed(2)} ${midY.toFixed(2)}`;
-    d += ` Q ${crest2X.toFixed(2)} ${(topY + TRACK_HEIGHT * 0.75).toFixed(2)} ${bottomEdgeX.toFixed(2)} ${bottomY}`;
+    d += ` Q ${crest1X.toFixed(2)} ${(TRACK_HEIGHT * 0.25).toFixed(2)} ${fillX.toFixed(2)} ${midY.toFixed(2)}`;
+    d += ` Q ${crest2X.toFixed(2)} ${(TRACK_HEIGHT * 0.75).toFixed(2)} ${bottomEdgeX.toFixed(2)} ${bottomY}`;
     d += ` L 0 ${bottomY} Z`;
     return d;
   };
@@ -343,58 +339,35 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
       </View>
 
       {/* Wavy luminous 2-milestone daily completion track */}
-      <View
-        onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
-        style={[
-          styles.progressTrack,
-          { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : COLORS.surfaceElevated },
-        ]}
-      >
-        {trackWidth > 0 && targetProgress > 0 && (
-          <Svg
-            width={trackWidth}
-            height={SVG_HEIGHT}
-            style={styles.waveSvg}
-            pointerEvents="none"
-          >
-            <Defs>
-              <ClipPath id="dailyTrackClip">
-                <Rect
-                  x={0}
-                  y={SVG_PAD_Y}
-                  width={trackWidth}
-                  height={TRACK_HEIGHT}
-                  rx={TRACK_HEIGHT / 2}
-                  ry={TRACK_HEIGHT / 2}
-                />
-              </ClipPath>
-            </Defs>
-
-            <G clipPath="url(#dailyTrackClip)">
-              {/* Soft outer luminous bloom */}
-              <AnimatedPath
-                animatedProps={waveAnimatedProps}
-                fill={activeColor}
-                fillOpacity={0.28}
-                stroke={activeColor}
-                strokeWidth={5}
-                strokeOpacity={0.22}
-                strokeLinejoin="round"
-              />
+      <View style={styles.trackWrapper}>
+        <View
+          onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+          style={[
+            styles.progressTrack,
+            { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : COLORS.surfaceElevated },
+          ]}
+        >
+          {trackWidth > 0 && targetProgress > 0 && (
+            <Svg
+              width={trackWidth}
+              height={TRACK_HEIGHT}
+              style={styles.waveSvg}
+              pointerEvents="none"
+            >
               {/* Secondary translucent wave crest */}
               <AnimatedPath
                 animatedProps={secondaryWaveProps}
                 fill={activeColor}
-                fillOpacity={0.42}
+                fillOpacity={0.38}
               />
               {/* Crisp wavy liquid fill */}
               <AnimatedPath
                 animatedProps={waveAnimatedProps}
                 fill={activeColor}
               />
-            </G>
-          </Svg>
-        )}
+            </Svg>
+          )}
+        </View>
 
         {/* Redesigned 50% milestone step node */}
         <View
@@ -429,16 +402,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     marginBottom: SPACING.md,
   },
-  progressTrack: {
-    height: TRACK_HEIGHT,
-    borderRadius: TRACK_HEIGHT / 2,
+  trackWrapper: {
     marginHorizontal: 12,
     marginTop: 18,
     justifyContent: 'center',
   },
+  progressTrack: {
+    height: TRACK_HEIGHT,
+    borderRadius: TRACK_HEIGHT / 2,
+    overflow: 'hidden',
+    justifyContent: 'center',
+  },
   waveSvg: {
     position: 'absolute',
-    top: -SVG_PAD_Y,
+    top: 0,
     left: 0,
   },
   stepNode: {
