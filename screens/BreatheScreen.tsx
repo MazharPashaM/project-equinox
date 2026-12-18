@@ -10,8 +10,10 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import Reanimated, {
+  Extrapolation,
+  interpolate,
   useSharedValue,
   useAnimatedProps,
   useAnimatedStyle,
@@ -61,11 +63,15 @@ const getLocalDateKey = (date = new Date()) => {
   return year + '-' + month + '-' + day;
 };
 
+const BOX_PATH =
+  'M 52 18 L 158 18 A 34 34 0 0 1 192 52 L 192 158 A 34 34 0 0 1 158 192 L 52 192 A 34 34 0 0 1 18 158 L 18 52 A 34 34 0 0 1 52 18 Z';
+const BOX_PERIMETER = 638;
+
 export default function BreatheScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height, contentMaxWidth } = useResponsiveLayout();
-  const circleSize = Math.min(210, Math.round(width * 0.54), Math.round(height * 0.28));
+  const circleSize = Math.min(220, Math.round(width * 0.56), Math.round(height * 0.29));
 
   const [selectedSeconds, setSelectedSeconds] = useState(60);
   const [timeLeft, setTimeLeft] = useState(60);
@@ -73,7 +79,7 @@ export default function BreatheScreen({ navigation }: any) {
   const [completed, setCompleted] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
-  const [pathLength, setPathLength] = useState(600);
+  const [pathLength] = useState(BOX_PERIMETER);
   const progress = useSharedValue(0);
   const phaseIndexValue = useSharedValue(0);
   const circleScale = useSharedValue(1);
@@ -223,9 +229,28 @@ export default function BreatheScreen({ navigation }: any) {
     };
   });
 
-  const circleAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: circleScale.value }],
-  }));
+  const circleAnimatedStyle = useAnimatedStyle(() => {
+    const floatY = interpolate(circleScale.value, [0.92, 1.16], [2, -6], Extrapolation.CLAMP);
+    return {
+      transform: [{ translateY: floatY }, { scale: circleScale.value }],
+    };
+  });
+
+  const boxFrameAnimatedStyle = useAnimatedStyle(() => {
+    const boxScale = interpolate(circleScale.value, [0.92, 1.16], [0.985, 1.035], Extrapolation.CLAMP);
+    return {
+      transform: [{ scale: boxScale }],
+    };
+  });
+
+  const groundShadowStyle = useAnimatedStyle(() => {
+    const shadowScale = interpolate(circleScale.value, [0.92, 1.16], [1.05, 0.82], Extrapolation.CLAMP);
+    const shadowOpacity = interpolate(circleScale.value, [0.92, 1.16], [0.34, 0.16], Extrapolation.CLAMP);
+    return {
+      opacity: shadowOpacity,
+      transform: [{ scaleX: shadowScale }],
+    };
+  });
 
   const handleSelectDuration = (secs: number) => {
     triggerSelectionHaptic();
@@ -340,18 +365,12 @@ export default function BreatheScreen({ navigation }: any) {
         </View>
 
         <View style={styles.centerStage}>
+          {/* Rounded-Square Box Breathing Frame + 3D Calm Orb */}
           <Reanimated.View
             style={[
-              styles.breathCircle,
-              CARD_SHADOW,
-              {
-                width: circleSize,
-                height: circleSize,
-                borderRadius: circleSize / 2,
-                backgroundColor: COLORS.surfaceCard,
-                borderColor: COLORS.primaryAccent,
-              },
-              circleAnimatedStyle,
+              styles.boxStage,
+              { width: circleSize, height: circleSize },
+              boxFrameAnimatedStyle,
             ]}
           >
             <Svg
@@ -360,36 +379,109 @@ export default function BreatheScreen({ navigation }: any) {
               viewBox="0 0 210 210"
               style={styles.svgOverlay}
             >
+              {/* Track */}
               <Path
-                d="M 35 35 L 175 35 L 175 175 L 35 175 Z"
+                d={BOX_PATH}
                 fill="none"
-                stroke={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(8,126,245,0.12)'}
-                strokeWidth={4}
+                stroke={isDark ? 'rgba(25, 207, 240, 0.16)' : 'rgba(8, 126, 245, 0.14)'}
+                strokeWidth={13}
                 strokeLinejoin="round"
               />
+              {/* Soft luminous outer glow on active trace */}
               <AnimatedPath
-                d="M 35 35 L 175 35 L 175 175 L 35 175 Z"
+                d={BOX_PATH}
                 fill="none"
                 stroke={COLORS.primaryAccent}
-                strokeWidth={4}
+                strokeOpacity={0.22}
+                strokeWidth={20}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeDasharray={pathLength}
                 animatedProps={progressAnimatedProps}
-                onLayout={(e) => {
-                  const w = e.nativeEvent.layout.width;
-                  if (w > 0) setPathLength(560);
-                }}
+              />
+              {/* Crisp clockwise progress trace */}
+              <AnimatedPath
+                d={BOX_PATH}
+                fill="none"
+                stroke={COLORS.primaryAccent}
+                strokeWidth={13}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray={pathLength}
+                animatedProps={progressAnimatedProps}
               />
             </Svg>
 
-            <Text style={[styles.phaseName, { color: COLORS.primaryAccent }]}>
-              {completed ? 'Complete' : activePhase.name}
-            </Text>
-            <Text style={[styles.clockText, { color: COLORS.textPrimary }]}>
-              {formatClock(timeLeft)}
-            </Text>
+            {/* Centered 3D-shaded breathing orb with calm closed-eye smile */}
+            <Reanimated.View
+              style={[
+                styles.orbWrap,
+                {
+                  width: Math.round(circleSize * 0.56),
+                  height: Math.round(circleSize * 0.56),
+                },
+                circleAnimatedStyle,
+              ]}
+            >
+              <Svg width="100%" height="100%" viewBox="0 0 120 120">
+                <Circle
+                  cx={60}
+                  cy={60}
+                  r={54}
+                  fill={isDark ? '#173668' : '#EBF3FF'}
+                  stroke={isDark ? 'rgba(25, 207, 240, 0.28)' : 'rgba(8, 126, 245, 0.22)'}
+                  strokeWidth={2}
+                />
+                {/* Lower-right crescent 3D shadow */}
+                <Path
+                  d="M 101 25 A 54 54 0 0 1 25 101 A 50 50 0 0 0 101 25 Z"
+                  fill={isDark ? 'rgba(5, 13, 38, 0.45)' : 'rgba(8, 126, 245, 0.16)'}
+                />
+                {/* Calm closed eyes */}
+                <Path
+                  d="M 38 44 Q 44 50 50 44"
+                  fill="none"
+                  stroke={isDark ? '#19CFF0' : '#087EF5'}
+                  strokeWidth={3}
+                  strokeLinecap="round"
+                />
+                <Path
+                  d="M 70 44 Q 76 50 82 44"
+                  fill="none"
+                  stroke={isDark ? '#19CFF0' : '#087EF5'}
+                  strokeWidth={3}
+                  strokeLinecap="round"
+                />
+                {/* Gentle serene smile */}
+                <Path
+                  d="M 52 57 Q 60 62 68 57"
+                  fill="none"
+                  stroke={isDark ? '#FFFFFF' : '#101E42'}
+                  strokeWidth={2.6}
+                  strokeLinecap="round"
+                />
+              </Svg>
+            </Reanimated.View>
           </Reanimated.View>
+
+          {/* Dynamic ground shadow reacting to orb lift */}
+          <Reanimated.View
+            style={[
+              styles.groundShadow,
+              {
+                width: Math.round(circleSize * 0.5),
+                backgroundColor: isDark ? '#03081B' : 'rgba(16, 30, 66, 0.24)',
+              },
+              groundShadowStyle,
+            ]}
+          />
+
+          <Text style={[styles.phaseName, { color: COLORS.primaryAccent }]}>
+            {completed ? 'Complete' : activePhase.name}
+          </Text>
+          <Text style={[styles.clockText, { color: COLORS.textPrimary }]}>
+            {formatClock(timeLeft)}
+          </Text>
 
           <Animated.Text
             style={[
@@ -455,15 +547,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   presetText: { fontSize: 13, fontFamily: 'Manrope_700Bold' },
-  centerStage: { alignItems: 'center', justifyContent: 'center', paddingVertical: 20 },
-  breathCircle: {
-    width: 210,
-    height: 210,
-    borderRadius: 105,
-    borderWidth: 1.5,
+  centerStage: { alignItems: 'center', justifyContent: 'center', paddingVertical: 14 },
+  boxStage: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+    marginBottom: 14,
+  },
+  orbWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  groundShadow: {
+    height: 12,
+    borderRadius: 99,
+    marginBottom: 18,
   },
   svgOverlay: { position: 'absolute', top: 0, left: 0 },
   phaseName: {
