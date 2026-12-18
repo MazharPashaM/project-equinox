@@ -20,7 +20,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { useTheme, RADIUS, SPACING, AmbientBackground } from '../theme';
-import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
 import { trackTrialAction } from '../utils/trialTelemetry';
 import { SENSITIVE_STORAGE_KEYS, getSensitiveItem } from '../utils/secureStorage';
@@ -335,7 +334,6 @@ export default function CheckInScreen({ navigation, route }: any) {
       };
     }, [
       reduceMotion,
-      screenWidth,
       screenSlideAnim,
       entryBack,
       entryGreeting,

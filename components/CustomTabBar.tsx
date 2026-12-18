@@ -186,6 +186,12 @@ export default function CustomTabBar({ state, navigation }: any) {
   });
 
   const indicatorMorphStyle = useAnimatedStyle(() => {
+    if (reduceMotion) {
+      return {
+        transform: [{ scaleX: 1.15 }, { scaleY: 1.15 }],
+      };
+    }
+
     const travel = Math.abs(toIndex.value - fromIndex.value);
     const progress =
       travel > 0.001

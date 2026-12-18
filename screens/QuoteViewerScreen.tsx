@@ -16,8 +16,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, SHADOWS, useTheme } from '../theme';
-import { globalNavDirection } from '../components/CustomTabBar';
 import { QuoteViewerSkeleton } from '../components/Skeleton';
+import Reanimated from 'react-native-reanimated';
+import { useScreenEntrance } from '../utils/useScreenEntrance';
 
 const DAILY_QUOTES_READ_KEY = 'equinox_daily_quotes_read';
 
@@ -65,6 +66,8 @@ export default function QuoteViewerScreen() {
   const quotesCountRef = useRef(0);
   const seenQuoteIdsRef = useRef<Set<string>>(new Set());
   const currentDayKeyRef = useRef<string>(getLocalDateKey());
+
+  const entranceStyle = useScreenEntrance(width, reduceMotion);
 
   const screenSlide = useRef(new Animated.Value(0)).current;
   const screenOpacity = useRef(new Animated.Value(1)).current;
@@ -185,9 +188,8 @@ export default function QuoteViewerScreen() {
         return;
       }
 
-      const startX = globalNavDirection === 'right' ? width * 0.08 : -width * 0.08;
-      screenSlide.setValue(startX);
-      screenOpacity.setValue(0);
+      screenSlide.setValue(0);
+      screenOpacity.setValue(1);
       quoteMarkScale.setValue(0);
       textTranslate.setValue(16);
       textOpacity.setValue(0);
@@ -195,35 +197,26 @@ export default function QuoteViewerScreen() {
       pillScale.setValue(0.78);
       pillOpacity.setValue(0);
 
-      Animated.parallel([
-        Animated.spring(screenSlide, {
-          toValue: 0,
-          friction: 9,
-          tension: 65,
-          useNativeDriver: true,
-        }),
-        Animated.timing(screenOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-        Animated.stagger(110, [
-          Animated.spring(quoteMarkScale, { toValue: 1, friction: 6, useNativeDriver: true }),
-          Animated.parallel([
-            Animated.timing(textOpacity, { toValue: 1, duration: 320, useNativeDriver: true }),
-            Animated.spring(textTranslate, { toValue: 0, friction: 7, useNativeDriver: true }),
-          ]),
-          Animated.parallel([
-            Animated.timing(pillOpacity, { toValue: 1, duration: 240, useNativeDriver: true }),
-            Animated.spring(pillTranslateY, {
-              toValue: 0,
-              friction: 5.5,
-              tension: 68,
-              useNativeDriver: true,
-            }),
-            Animated.spring(pillScale, {
-              toValue: 1,
-              friction: 5,
-              tension: 70,
-              useNativeDriver: true,
-            }),
-          ]),
+      Animated.stagger(110, [
+        Animated.spring(quoteMarkScale, { toValue: 1, friction: 6, useNativeDriver: true }),
+        Animated.parallel([
+          Animated.timing(textOpacity, { toValue: 1, duration: 320, useNativeDriver: true }),
+          Animated.spring(textTranslate, { toValue: 0, friction: 7, useNativeDriver: true }),
+        ]),
+        Animated.parallel([
+          Animated.timing(pillOpacity, { toValue: 1, duration: 240, useNativeDriver: true }),
+          Animated.spring(pillTranslateY, {
+            toValue: 0,
+            friction: 5.5,
+            tension: 68,
+            useNativeDriver: true,
+          }),
+          Animated.spring(pillScale, {
+            toValue: 1,
+            friction: 5,
+            tension: 70,
+            useNativeDriver: true,
+          }),
         ]),
       ]).start();
     }, [
@@ -336,14 +329,11 @@ export default function QuoteViewerScreen() {
   );
 
   return (
-    <Animated.View
+    <Reanimated.View
       style={[
         styles.container,
-        {
-          backgroundColor: COLORS.backgroundPrimary,
-          opacity: screenOpacity,
-          transform: [{ translateX: screenSlide }],
-        },
+        { backgroundColor: COLORS.backgroundPrimary },
+        entranceStyle,
       ]}
     >
       {isLoading ? (
@@ -458,7 +448,7 @@ export default function QuoteViewerScreen() {
           </Animated.View>
         </>
       )}
-    </Animated.View>
+    </Reanimated.View>
   );
 }
 

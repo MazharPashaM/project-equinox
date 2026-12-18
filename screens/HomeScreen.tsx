@@ -22,6 +22,10 @@ import DailyProgressRow, { DailyProgressData } from '../components/DailyProgress
 import FirstTimeGuideModal, { FIRST_TIME_GUIDE_KEY } from '../components/FirstTimeGuideModal';
 import MotionSection from '../components/MotionSection';
 import TabTransitionView from '../components/TabTransitionView';
+import {
+  evaluateDateAwareMoodAlert,
+  getMoodAlertHistory,
+} from '../utils/moodAlerts';
 import { SENSITIVE_STORAGE_KEYS, getSensitiveJson } from '../utils/secureStorage';
 import { loadActiveCheckins } from '../utils/demoData';
 import { useResponsiveLayout } from '../utils/responsive';
@@ -187,6 +191,7 @@ export default function HomeScreen({ navigation }: any) {
   const [dailyQuote, setDailyQuote] = useState(QUOTES[0]);
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [needsGentleSupport, setNeedsGentleSupport] = useState(false);
   const [progressData, setProgressData] = useState<DailyProgressData>({
     moodCompletedToday: false,
     todayMoodLabel: null,
@@ -343,6 +348,10 @@ export default function HomeScreen({ navigation }: any) {
       }
 
       const streakDays = computeActivityStreak(activeDateKeys, now);
+
+      const alertHistory = await getMoodAlertHistory();
+      const moodEval = evaluateDateAwareMoodAlert(parsedCheckins, alertHistory, now);
+      setNeedsGentleSupport(moodEval.lowDaysCount >= 3);
 
       setProgressData({
         moodCompletedToday,
@@ -682,6 +691,121 @@ export default function HomeScreen({ navigation }: any) {
                       name="chevron-right"
                       size={22}
                       color={isDark ? COLORS.textPrimary : COLORS.primaryAccent}
+                    />
+                  </View>
+                </LinearGradient>
+              </PressableCard>
+            </MotionSection>
+          )}
+
+          {progressData.isLoaded && progressData.moodCompletedToday && (
+            <MotionSection index={4} style={styles.sectionGap}>
+              <PressableCard
+                onPress={() => navigation.navigate('Trend')}
+                reduceMotion={reduceMotion}
+                accessibilityLabel="Today’s Check-in Complete. View your mood insights."
+                accessibilityHint="Opens the Trends and Insights tab"
+              >
+                <LinearGradient
+                  colors={COLORS.cardGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[
+                    styles.primaryCard,
+                    CARD_SHADOW,
+                    { borderColor: COLORS.cardGlowBorder },
+                  ]}
+                >
+                  <View style={styles.primaryCardRow}>
+                    <View
+                      style={[
+                        styles.primaryIconContainer,
+                        {
+                          backgroundColor: COLORS.accentSoft,
+                          borderColor: COLORS.accentSoftBorder,
+                        },
+                      ]}
+                    >
+                      <Feather name="trending-up" size={22} color={COLORS.primaryAccent} />
+                    </View>
+
+                    <View style={styles.primaryTextCol}>
+                      <Text
+                        style={[styles.primaryTitle, { color: COLORS.textPrimary }]}
+                        maxFontSizeMultiplier={1.25}
+                      >
+                        View Today’s Insights
+                      </Text>
+                      <Text
+                        style={[styles.primaryDesc, { color: COLORS.textSecondary }]}
+                        maxFontSizeMultiplier={1.25}
+                      >
+                        {progressData.todayMoodLabel
+                          ? `Logged "${progressData.todayMoodLabel}" today · Explore patterns`
+                          : 'Today’s check-in is saved · Explore patterns'}
+                      </Text>
+                    </View>
+
+                    <Feather
+                      name="chevron-right"
+                      size={22}
+                      color={isDark ? COLORS.textPrimary : COLORS.primaryAccent}
+                    />
+                  </View>
+                </LinearGradient>
+              </PressableCard>
+            </MotionSection>
+          )}
+
+          {progressData.isLoaded && needsGentleSupport && (
+            <MotionSection index={4} style={styles.sectionGap}>
+              <PressableCard
+                onPress={() => navigation.navigate('Counsellor')}
+                reduceMotion={reduceMotion}
+                accessibilityLabel="Support & Coping Tools. Take a breathing break or view support helplines."
+              >
+                <LinearGradient
+                  colors={COLORS.cardGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[
+                    styles.primaryCard,
+                    CARD_SHADOW,
+                    { borderColor: COLORS.amberSoftBorder },
+                  ]}
+                >
+                  <View style={styles.primaryCardRow}>
+                    <View
+                      style={[
+                        styles.primaryIconContainer,
+                        {
+                          backgroundColor: COLORS.amberSoft,
+                          borderColor: COLORS.amberSoftBorder,
+                        },
+                      ]}
+                    >
+                      <Feather name="heart" size={22} color={COLORS.accentAmber} />
+                    </View>
+
+                    <View style={styles.primaryTextCol}>
+                      <Text
+                        style={[styles.primaryTitle, { color: COLORS.textPrimary }]}
+                        maxFontSizeMultiplier={1.25}
+                      >
+                        Gentle Support & Coping
+                      </Text>
+                      <Text
+                        style={[styles.primaryDesc, { color: COLORS.textSecondary }]}
+                        maxFontSizeMultiplier={1.25}
+                      >
+                        You’ve had a few heavier days · Tap for support resources
+                      </Text>
+                    </View>
+
+                    <Feather
+                      name="chevron-right"
+                      size={22}
+                      color={COLORS.accentAmber}
                     />
                   </View>
                 </LinearGradient>
