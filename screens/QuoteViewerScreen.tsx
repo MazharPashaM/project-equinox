@@ -310,7 +310,7 @@ export default function QuoteViewerScreen() {
             <Animated.View
               style={[styles.quoteMarkContainer, { transform: [{ scale: quoteMarkScale }] }]}
             >
-              <Text style={styles.quoteMark}>“</Text>
+              <Text style={[styles.quoteMark, { color: COLORS.accentAmber }]}>“</Text>
             </Animated.View>
 
             <Animated.View
@@ -417,10 +417,10 @@ export default function QuoteViewerScreen() {
                 <View
                   style={[
                     styles.pillIconBadge,
-                    { backgroundColor: COLORS.accentSoft },
+                    { backgroundColor: COLORS.amberSoft },
                   ]}
                 >
-                  <Feather name="book-open" size={13} color={COLORS.primaryAccent} />
+                  <Feather name="book-open" size={13} color={COLORS.accentAmber} />
                 </View>
 
                 <Text
@@ -447,7 +447,7 @@ export default function QuoteViewerScreen() {
                 <Text
                   style={[
                     styles.pillCount,
-                    { color: isDark ? '#FFFFFF' : COLORS.textPrimary },
+                    { color: COLORS.accentAmber },
                   ]}
                   maxFontSizeMultiplier={1.15}
                 >

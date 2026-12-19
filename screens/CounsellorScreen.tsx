@@ -428,15 +428,15 @@ export default function CounsellorScreen({ navigation }: any) {
             style={[
               styles.infoBox,
               {
-                backgroundColor: COLORS.accentSoft,
-                borderColor: COLORS.accentSoftBorder,
+                backgroundColor: COLORS.amberSoft,
+                borderColor: COLORS.amberSoftBorder,
               },
             ]}
           >
             <Feather
               name="shield"
               size={18}
-              color={COLORS.primaryAccent}
+              color={COLORS.accentAmber}
               style={styles.infoIcon}
             />
             <Text

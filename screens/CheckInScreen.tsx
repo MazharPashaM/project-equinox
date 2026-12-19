@@ -90,6 +90,7 @@ const SelectableGridTile = ({
   COLORS,
   CARD_SHADOW,
   isDark,
+  accentTone = 'cyan',
 }: {
   item: { id: string; label: string; icon: string };
   index: number;
@@ -100,7 +101,12 @@ const SelectableGridTile = ({
   COLORS: any;
   CARD_SHADOW: any;
   isDark: boolean;
+  accentTone?: 'cyan' | 'amber';
 }) => {
+  const accentColor = accentTone === 'amber' ? COLORS.accentAmber : COLORS.primaryAccent;
+  const accentSoftBg = accentTone === 'amber' ? COLORS.amberSoft : COLORS.accentSoft;
+  const accentSoftBorder =
+    accentTone === 'amber' ? COLORS.amberSoftBorder : COLORS.accentSoftBorder;
   const pressScale = useRef(new Animated.Value(1)).current;
   const selectPop = useRef(new Animated.Value(active ? 1 : 0)).current;
 
@@ -167,7 +173,7 @@ const SelectableGridTile = ({
                 ? COLORS.surfaceElevated
                 : COLORS.accentSoft
               : COLORS.surfaceCard,
-            borderColor: active ? COLORS.primaryAccent : COLORS.border,
+            borderColor: active ? accentColor : COLORS.border,
             borderWidth: active ? 1.5 : 1,
           },
         ]}
@@ -178,19 +184,19 @@ const SelectableGridTile = ({
             {
               backgroundColor: active
                 ? isDark
-                  ? COLORS.accentSoft
+                  ? accentSoftBg
                   : '#FFFFFF'
                 : isDark
                   ? 'rgba(255, 255, 255, 0.06)'
                   : COLORS.surfaceElevated,
-              borderColor: active ? COLORS.accentSoftBorder : 'transparent',
+              borderColor: active ? accentSoftBorder : 'transparent',
             },
           ]}
         >
           <Feather
             name={item.icon as any}
             size={18}
-            color={active ? COLORS.primaryAccent : COLORS.textSecondary}
+            color={active ? accentColor : COLORS.textSecondary}
           />
         </View>
         <Text
@@ -200,7 +206,7 @@ const SelectableGridTile = ({
               color: active
                 ? isDark
                   ? COLORS.textPrimary
-                  : COLORS.primaryAccent
+                  : accentColor
                 : COLORS.textSecondary,
             },
           ]}
@@ -216,7 +222,7 @@ const SelectableGridTile = ({
             style={[
               styles.selectedIndicator,
               {
-                backgroundColor: COLORS.primaryAccent,
+                backgroundColor: accentColor,
                 transform: [
                   {
                     scale: selectPop.interpolate({
@@ -754,7 +760,8 @@ export default function CheckInScreen({ navigation, route }: any) {
   const renderGrid = (
     data: readonly { id: string; label: string; icon: string }[],
     selected: string[],
-    setSelected: React.Dispatch<React.SetStateAction<string[]>>
+    setSelected: React.Dispatch<React.SetStateAction<string[]>>,
+    accentTone: 'cyan' | 'amber' = 'cyan'
   ) => (
     <ScrollView
       style={styles.gridScrollView}
@@ -773,6 +780,7 @@ export default function CheckInScreen({ navigation, route }: any) {
           COLORS={COLORS}
           CARD_SHADOW={CARD_SHADOW}
           isDark={isDark}
+          accentTone={accentTone}
         />
       ))}
     </ScrollView>
@@ -1055,12 +1063,12 @@ export default function CheckInScreen({ navigation, route }: any) {
                       How are you feeling about it?
                     </Text>
                     <Text
-                      style={[styles.stepSubtitle, { color: COLORS.primaryAccent }]}
+                      style={[styles.stepSubtitle, { color: COLORS.accentAmber }]}
                       maxFontSizeMultiplier={1.2}
                     >
                       SELECT UP TO 10 FEELINGS ({selectedFeelings.length}/10)
                     </Text>
-                    {renderGrid(FEELINGS, selectedFeelings, setSelectedFeelings)}
+                    {renderGrid(FEELINGS, selectedFeelings, setSelectedFeelings, 'amber')}
                   </View>
                 )}
 
@@ -1212,12 +1220,12 @@ export default function CheckInScreen({ navigation, route }: any) {
                     styles.completionBadge,
                     CARD_SHADOW,
                     {
-                      backgroundColor: isDark ? COLORS.accentSoft : COLORS.surfaceCard,
-                      borderColor: COLORS.accentSoftBorder,
+                      backgroundColor: COLORS.amberSoft,
+                      borderColor: COLORS.amberSoftBorder,
                     },
                   ]}
                 >
-                  <Feather name="check" size={32} color={COLORS.primaryAccent} />
+                  <Feather name="check" size={32} color={COLORS.accentAmber} />
                 </View>
 
                 <Animated.Text

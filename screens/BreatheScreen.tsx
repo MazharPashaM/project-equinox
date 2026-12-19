@@ -72,7 +72,7 @@ const BOX_PERIMETER = 638;
 export default function BreatheScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width, height, contentMaxWidth } = useResponsiveLayout();
+  const { width, height, contentMaxWidth, horizontalPadding } = useResponsiveLayout();
   const circleSize = Math.min(220, Math.round(width * 0.56), Math.round(height * 0.29));
 
   const [selectedSeconds, setSelectedSeconds] = useState(60);
@@ -409,8 +409,13 @@ export default function BreatheScreen({ navigation }: any) {
     return String(m) + ':' + (s < 10 ? '0' : '') + String(s);
   };
 
+  const activePhaseColor =
+    currentPhaseIndex === 1 || currentPhaseIndex === 3
+      ? COLORS.accentAmber
+      : COLORS.primaryAccent;
+
   const topPadding = Math.max(insets.top + 16, 48);
-  const bottomPadding = Math.max(insets.bottom, 20) + 32;
+  const bottomPadding = Math.max(insets.bottom + 24, 36);
 
   return (
     <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
@@ -422,6 +427,7 @@ export default function BreatheScreen({ navigation }: any) {
           {
             paddingTop: topPadding,
             paddingBottom: bottomPadding,
+            paddingHorizontal: horizontalPadding,
             maxWidth: contentMaxWidth,
             width: '100%',
             alignSelf: 'center',
@@ -464,12 +470,12 @@ export default function BreatheScreen({ navigation }: any) {
                   styles.setupOrbBadge,
                   CARD_SHADOW,
                   {
-                    backgroundColor: isDark ? COLORS.accentSoft : COLORS.surfaceCard,
-                    borderColor: COLORS.accentSoftBorder,
+                    backgroundColor: COLORS.amberSoft,
+                    borderColor: COLORS.amberSoftBorder,
                   },
                 ]}
               >
-                <Feather name="wind" size={34} color={COLORS.primaryAccent} />
+                <Feather name="wind" size={34} color={COLORS.accentAmber} />
               </View>
               <Text style={[styles.setupTitle, { color: COLORS.textPrimary }]}>
                 Choose your duration
@@ -564,7 +570,7 @@ export default function BreatheScreen({ navigation }: any) {
                   <AnimatedPath
                     d={BOX_PATH}
                     fill="none"
-                    stroke={COLORS.primaryAccent}
+                    stroke={activePhaseColor}
                     strokeOpacity={0.22}
                     strokeWidth={20}
                     strokeLinecap="round"
@@ -576,7 +582,7 @@ export default function BreatheScreen({ navigation }: any) {
                   <AnimatedPath
                     d={BOX_PATH}
                     fill="none"
-                    stroke={COLORS.primaryAccent}
+                    stroke={activePhaseColor}
                     strokeWidth={13}
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -649,7 +655,7 @@ export default function BreatheScreen({ navigation }: any) {
                 ]}
               />
 
-              <Text style={[styles.phaseName, { color: COLORS.primaryAccent }]}>
+              <Text style={[styles.phaseName, { color: activePhaseColor }]}>
                 {activePhase.name}
               </Text>
               <Text style={[styles.clockText, { color: COLORS.textPrimary }]}>
@@ -714,12 +720,12 @@ export default function BreatheScreen({ navigation }: any) {
                   styles.completionBadge,
                   CARD_SHADOW,
                   {
-                    backgroundColor: isDark ? COLORS.accentSoft : COLORS.surfaceCard,
-                    borderColor: COLORS.accentSoftBorder,
+                    backgroundColor: COLORS.amberSoft,
+                    borderColor: COLORS.amberSoftBorder,
                   },
                 ]}
               >
-                <Feather name="check" size={32} color={COLORS.primaryAccent} />
+                <Feather name="check" size={32} color={COLORS.accentAmber} />
               </View>
 
               <Animated.Text
@@ -791,7 +797,7 @@ export default function BreatheScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { flex: 1, paddingHorizontal: 22, justifyContent: 'space-between' },
+  content: { flex: 1, justifyContent: 'space-between' },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -806,7 +812,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: { fontSize: 20, fontFamily: 'Manrope_800ExtraBold' },
-  presetRow: { flexDirection: 'row', gap: 10, width: '100%', marginTop: 24 },
+  presetRow: { flexDirection: 'row', gap: 12, width: '100%', marginTop: 28 },
   setupCenter: {
     flex: 1,
     alignItems: 'center',
@@ -826,14 +832,14 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontFamily: 'Manrope_800ExtraBold',
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   setupSubtitle: {
     fontSize: 14.5,
     fontFamily: 'Manrope_500Medium',
     textAlign: 'center',
     lineHeight: 22,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
   },
   activeTopRow: {
     alignItems: 'center',
@@ -867,13 +873,12 @@ const styles = StyleSheet.create({
   thankYouArea: {
     flex: 1,
     justifyContent: 'space-between',
-    paddingTop: 32,
   },
   thankYouCenter: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
   },
   completionBadge: {
     width: 74,
@@ -911,17 +916,22 @@ const styles = StyleSheet.create({
   },
   presetPill: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 13,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: 'center',
   },
-  presetText: { fontSize: 13, fontFamily: 'Manrope_700Bold' },
-  centerStage: { alignItems: 'center', justifyContent: 'center', paddingVertical: 14 },
+  presetText: { fontSize: 13.5, fontFamily: 'Manrope_700Bold' },
+  centerStage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+  },
   boxStage: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 18,
   },
   orbWrap: {
     alignItems: 'center',
@@ -930,7 +940,7 @@ const styles = StyleSheet.create({
   groundShadow: {
     height: 12,
     borderRadius: 99,
-    marginBottom: 18,
+    marginBottom: 22,
   },
   svgOverlay: { position: 'absolute', top: 0, left: 0 },
   phaseName: {
@@ -938,15 +948,16 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_800ExtraBold',
     letterSpacing: 1.2,
     textTransform: 'uppercase',
-    marginBottom: 4,
+    marginBottom: 6,
   },
-  clockText: { fontSize: 36, fontFamily: 'Manrope_800ExtraBold' },
+  clockText: { fontSize: 36, fontFamily: 'Manrope_800ExtraBold', marginBottom: 10 },
   instructionText: {
     fontSize: 14.5,
     fontFamily: 'Manrope_500Medium',
     textAlign: 'center',
     lineHeight: 22,
-    paddingHorizontal: 16,
+    minHeight: 44,
+    paddingHorizontal: 14,
   },
   primaryBtn: {
     flexDirection: 'row',

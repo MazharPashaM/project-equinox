@@ -985,7 +985,7 @@ export default function TrendScreen() {
             >
             <View style={styles.cardHeader}>
               <View style={styles.aiTitleGroup}>
-                <Ionicons name="sparkles" size={16} color={COLORS.primaryAccent} />
+                <Ionicons name="sparkles" size={16} color={COLORS.accentAmber} />
                 <Text style={[styles.cardTitle, { color: COLORS.textPrimary }]}>
                   Pattern Observations
                 </Text>
@@ -1111,9 +1111,9 @@ export default function TrendScreen() {
                       styles.filterChip,
                       {
                         backgroundColor: active
-                          ? COLORS.accentSoft
+                          ? COLORS.amberSoft
                           : COLORS.surfaceCard,
-                        borderColor: active ? COLORS.primaryAccent : COLORS.border,
+                        borderColor: active ? COLORS.accentAmber : COLORS.border,
                       },
                     ]}
                     accessibilityRole="button"
@@ -1123,7 +1123,7 @@ export default function TrendScreen() {
                     <Text
                       style={[
                         styles.filterChipText,
-                        { color: active ? COLORS.primaryAccent : COLORS.textSecondary },
+                        { color: active ? COLORS.accentAmber : COLORS.textSecondary },
                       ]}
                     >
                       {df.label}
