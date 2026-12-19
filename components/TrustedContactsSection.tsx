@@ -5,6 +5,8 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
+  Linking,
+  Share,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, useTheme } from '../theme';
@@ -138,6 +140,32 @@ export default function TrustedContactsSection({
     }
   };
 
+  const handleWhatsApp = async (phone: string, name: string) => {
+    const dialable = normalizeDialablePhone(phone);
+    const digitsOnly = dialable.replace(/[^\d]/g, '');
+    const message =
+      `Hey ${name}, I’m having a tough moment and could really use someone to talk to right now.`;
+
+    if (digitsOnly.length >= 7) {
+      const waUrl = `https://wa.me/${digitsOnly}?text=${encodeURIComponent(message)}`;
+      try {
+        const supported = await Linking.canOpenURL(waUrl);
+        if (supported) {
+          await Linking.openURL(waUrl);
+          return;
+        }
+      } catch {
+        // Fallback to Share sheet below
+      }
+    }
+
+    try {
+      await Share.share({ message });
+    } catch {
+      onNotice('Messaging Unavailable', 'Could not open WhatsApp or share sheet.');
+    }
+  };
+
   return (
     <View style={styles.wrapper}>
       {contacts.map((contact) => (
@@ -172,6 +200,23 @@ export default function TrustedContactsSection({
                 {contact.phone}
               </Text>
             </View>
+            <TouchableOpacity
+              onPress={() => handleWhatsApp(contact.phone, contact.name)}
+              style={[
+                styles.iconActionBtn,
+                {
+                  backgroundColor: COLORS.amberSoft,
+                  borderColor: COLORS.amberSoftBorder,
+                  marginRight: 8,
+                },
+              ]}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Message ${contact.name} on WhatsApp`}
+            >
+              <Feather name="message-circle" size={16} color={COLORS.accentAmber} />
+            </TouchableOpacity>
+
             <View
               style={[
                 styles.iconActionBtn,

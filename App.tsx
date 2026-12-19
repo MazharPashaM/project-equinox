@@ -47,6 +47,8 @@ import BreatheScreen from './screens/BreatheScreen';
 import QuoteViewerScreen from './screens/QuoteViewerScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import CounsellorScreen from './screens/CounsellorScreen';
+import CampusSupportScreen from './screens/CampusSupportScreen';
+import GroundingScreen from './screens/GroundingScreen';
 import AddPhotoScreen from './screens/AddPhotoScreen';
 import CustomTabBar from './components/CustomTabBar';
 import { TourProvider, TourStep } from './context/TourContext';
@@ -152,6 +154,16 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
           <Stack.Screen
             name="Counsellor"
             component={CounsellorScreen}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="CampusSupport"
+            component={CampusSupportScreen}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="Grounding"
+            component={GroundingScreen}
             options={{ animation: 'slide_from_right' }}
           />
           <Stack.Screen

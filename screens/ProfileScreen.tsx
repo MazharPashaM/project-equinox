@@ -7,7 +7,6 @@ import {
   TextInput,
   ScrollView,
   Animated,
-  Linking,
   AccessibilityInfo,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -18,7 +17,6 @@ import { RADIUS, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
 import { useTour } from '../context/TourContext';
-import TrustedContactsSection from '../components/TrustedContactsSection';
 import AnimatedSwitch from '../components/AnimatedSwitch';
 import AnimatedCountUp from '../components/AnimatedCountUp';
 import {
@@ -55,12 +53,6 @@ import {
   saveActiveCheckins,
 } from '../utils/demoData';
 import { deleteManagedPhotoFile } from '../utils/photoStorage';
-import {
-  CustomEmergencyContact,
-  NON_CLINICAL_DISCLAIMER,
-  VERIFIED_NATIONAL_HELPLINES,
-  getCustomEmergencyContacts,
-} from '../utils/supportConfig';
 import { useResponsiveLayout } from '../utils/responsive';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
 
@@ -216,8 +208,6 @@ export default function ProfileScreen({ navigation }: any) {
   const [showEraseWarning, setShowEraseWarning] = useState(false);
   const [showAdvancedSampleModal, setShowAdvancedSampleModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
-  const [emergencyVisible, setEmergencyVisible] = useState(false);
-  const [trustedContacts, setTrustedContacts] = useState<CustomEmergencyContact[]>([]);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackRating, setFeedbackRating] = useState<number>(0);
   const [feedbackCategory, setFeedbackCategory] =
@@ -301,13 +291,12 @@ export default function ProfileScreen({ navigation }: any) {
 
   const loadData = useCallback(async () => {
     try {
-      const [savedName, records, notifPrefs, consent, demo, savedContacts] = await Promise.all([
+      const [savedName, records, notifPrefs, consent, demo] = await Promise.all([
         getSensitiveItem(SENSITIVE_STORAGE_KEYS.NICKNAME),
         loadActiveCheckins(),
         getNotificationPreferences(),
         getPrivacyConsent(),
         isDemoModeActive(),
-        getCustomEmergencyContacts(),
       ]);
 
       if (savedName) {
@@ -322,7 +311,6 @@ export default function ProfileScreen({ navigation }: any) {
       setTelemetryConsent(consent.telemetryConsent);
       setAiConsent(consent.aiSummaryConsent);
       setDemoMode(demo);
-      setTrustedContacts(savedContacts);
 
       applyCheckinRecordsState(Array.isArray(records) ? records : []);
     } catch (error) {
@@ -373,7 +361,6 @@ export default function ProfileScreen({ navigation }: any) {
       }
 
       return () => {
-        setEmergencyVisible(false);
         setIsEditing(false);
         setShowRestartWarning(false);
         setShowEraseWarning(false);
@@ -586,21 +573,6 @@ export default function ProfileScreen({ navigation }: any) {
     } finally {
       setIsSendingFeedback(false);
       triggerSuccessHaptic();
-    }
-  };
-
-  const dialNumber = async (phoneNumber: string, label: string) => {
-    const url = 'tel:' + phoneNumber;
-    trackTrialAction('emergency_dial_tapped', { label });
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
-      } else {
-        showNotice(label, 'Dial ' + phoneNumber + ' from your phone app.');
-      }
-    } catch {
-      showNotice(label, 'Dial ' + phoneNumber + ' from your phone app.');
     }
   };
 
@@ -911,8 +883,8 @@ export default function ProfileScreen({ navigation }: any) {
           <TactilePress
             reduceMotion={reduceMotion}
             onPress={() => {
-              setEmergencyVisible(true);
               trackTrialAction('emergency_contacts_opened');
+              navigation.navigate('Counsellor');
             }}
             style={[
               styles.toolkitCard,
@@ -1811,80 +1783,6 @@ export default function ProfileScreen({ navigation }: any) {
             </Text>
           </TouchableOpacity>
         </View>
-      </SpringModal>
-
-      <SpringModal visible={emergencyVisible} onClose={() => setEmergencyVisible(false)} maxWidth={380}>
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <View style={styles.modalHeaderRow}>
-            <Text style={[styles.modalTitle, { color: COLORS.statusDanger, marginBottom: 0 }]}>
-              Emergency & Support Helplines
-            </Text>
-            <TouchableOpacity
-              onPress={() => setEmergencyVisible(false)}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityRole="button"
-              accessibilityLabel="Close emergency contacts"
-            >
-              <Feather name="x" size={22} color={COLORS.textMuted} />
-            </TouchableOpacity>
-          </View>
-          <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 14 }]}>
-            {NON_CLINICAL_DISCLAIMER}
-          </Text>
-
-          <Text style={[styles.feedbackLabel, { color: COLORS.textSecondary }]}>
-            MY TRUSTED CONTACTS
-          </Text>
-          <View style={{ marginBottom: 16 }}>
-            <TrustedContactsSection
-              contacts={trustedContacts}
-              onContactsChange={setTrustedContacts}
-              onDial={dialNumber}
-              onNotice={showNotice}
-            />
-          </View>
-
-          <Text style={[styles.feedbackLabel, { color: COLORS.textSecondary }]}>
-            NATIONAL HELPLINES
-          </Text>
-          {VERIFIED_NATIONAL_HELPLINES.map((helpline, idx) => (
-            <TouchableOpacity
-              key={helpline.id}
-              style={[
-                styles.helpCard,
-                {
-                  backgroundColor: COLORS.surfaceElevated,
-                  borderColor: COLORS.border,
-                  marginBottom: idx === VERIFIED_NATIONAL_HELPLINES.length - 1 ? 0 : 12,
-                },
-              ]}
-              onPress={() => dialNumber(helpline.number, helpline.name)}
-              accessibilityRole="button"
-              accessibilityLabel={`Call ${helpline.name} ${helpline.displayNumber}`}
-            >
-              <View style={styles.helpTextCol}>
-                <Text style={[styles.helpTitle, { color: COLORS.textPrimary }]}>
-                  {helpline.name} ({helpline.displayNumber})
-                </Text>
-                <Text style={[styles.helpDesc, { color: COLORS.textSecondary }]}>
-                  {helpline.description}
-                </Text>
-              </View>
-              <View
-                style={[
-                  styles.callBtn,
-                  { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-                ]}
-              >
-                <Feather
-                  name={helpline.isEmergency ? 'alert-triangle' : 'phone-call'}
-                  size={16}
-                  color={COLORS.statusDanger}
-                />
-              </View>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
       </SpringModal>
 
       <SpringModal
