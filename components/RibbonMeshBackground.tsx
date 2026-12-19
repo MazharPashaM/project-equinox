@@ -75,30 +75,30 @@ export default function RibbonMeshBackground() {
 
   const palette = isDark
     ? {
-        baseTop: '#071039',
-        baseMid: '#04092E',
-        baseBot: '#010314',
-        haloColor: '#F7F3FF',
-        haloPeak: 0.16,
-        lapisColor: '#083DA9',
-        lapisPeak: 0.65,
-        skyColor: '#19CFF0',
-        skyPeak: 0.18,
-        midnightColor: '#02006F',
+        baseTop: '#061844',
+        baseMid: '#0A3288',
+        baseBot: '#041030',
+        haloColor: '#78C6FF',
+        haloPeak: 0.26,
+        lapisColor: '#0E52C8',
+        lapisPeak: 0.58,
+        skyColor: '#177E8C',
+        skyPeak: 0.28,
+        midnightColor: '#030D2B',
         midnightPeak: 0.72,
       }
     : {
-        baseTop: '#F8FAFF',
-        baseMid: '#EEF3FB',
-        baseBot: '#E6EEF9',
-        haloColor: '#FFF9F0',
-        haloPeak: 0.72,
-        lapisColor: '#3B66F5',
-        lapisPeak: 0.1,
-        skyColor: '#5EB8FF',
+        baseTop: '#F4F9FF',
+        baseMid: '#E4F0FE',
+        baseBot: '#D6E8FC',
+        haloColor: '#FFFFFF',
+        haloPeak: 0.76,
+        lapisColor: '#3A86F7',
+        lapisPeak: 0.18,
+        skyColor: '#2AA8B5',
         skyPeak: 0.14,
-        midnightColor: '#4834F7',
-        midnightPeak: 0.08,
+        midnightColor: '#72B6FF',
+        midnightPeak: 0.2,
       };
 
   return (
@@ -143,7 +143,7 @@ export default function RibbonMeshBackground() {
               <Stop offset="70%" stopColor={palette.haloColor} stopOpacity={String(palette.haloPeak * 0.1)} />
               <Stop offset="100%" stopColor={palette.haloColor} stopOpacity="0" />
             </RadialGradient>
-            <RadialGradient id="skyBlob" cx="44%" cy="56%" r="36%">
+            <RadialGradient id="skyBlob" cx="76%" cy="22%" r="36%">
               <Stop offset="0%" stopColor={palette.skyColor} stopOpacity={String(palette.skyPeak)} />
               <Stop offset="30%" stopColor={palette.skyColor} stopOpacity={String(palette.skyPeak * 0.65)} />
               <Stop offset="60%" stopColor={palette.skyColor} stopOpacity={String(palette.skyPeak * 0.25)} />
