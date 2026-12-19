@@ -19,6 +19,7 @@ import Reanimated, {
   useAnimatedProps,
   useAnimatedStyle,
   withRepeat,
+  withSpring,
   withTiming,
   Easing as ReanimatedEasing,
   cancelAnimation,
@@ -112,11 +113,10 @@ export default function BreatheScreen({ navigation }: any) {
   const phaseIndexValue = useSharedValue(0);
   const circleScale = useSharedValue(1);
   const focusPulse = useSharedValue(0);
+  const modeProgress = useSharedValue(0);
+  const segmentWidthSV = useSharedValue(0);
 
   const screenEntrance = useRef(new Animated.Value(1)).current;
-  const modeSlideAnim = useRef(new Animated.Value(0)).current;
-  const modeContentSlide = useRef(new Animated.Value(0)).current;
-  const modeContentOpacity = useRef(new Animated.Value(1)).current;
   const setupHeaderAnim = useRef(new Animated.Value(1)).current;
   const setupCardAnim = useRef(new Animated.Value(1)).current;
   const setupCtaAnim = useRef(new Animated.Value(1)).current;
@@ -433,6 +433,52 @@ export default function BreatheScreen({ navigation }: any) {
     return { transform: [{ scale }] };
   });
 
+  const segmentPillStyle = useAnimatedStyle(() => {
+    const half = Math.max(0, (segmentWidthSV.value - 8) / 2);
+    const stretch = 1 + Math.sin(modeProgress.value * Math.PI) * 0.08;
+    return {
+      width: half,
+      transform: [{ translateX: modeProgress.value * half }, { scaleX: stretch }],
+    };
+  });
+
+  const windIconStyle = useAnimatedStyle(() => {
+    const rot = interpolate(modeProgress.value, [0, 1], [0, -28], Extrapolation.CLAMP);
+    return {
+      opacity: interpolate(modeProgress.value, [0, 0.7], [1, 0], Extrapolation.CLAMP),
+      transform: [
+        { scale: interpolate(modeProgress.value, [0, 1], [1, 0.55], Extrapolation.CLAMP) },
+        { rotate: `${rot}deg` },
+      ],
+    };
+  });
+
+  const headphonesIconStyle = useAnimatedStyle(() => {
+    const rot = interpolate(modeProgress.value, [0, 1], [28, 0], Extrapolation.CLAMP);
+    return {
+      opacity: interpolate(modeProgress.value, [0.3, 1], [0, 1], Extrapolation.CLAMP),
+      transform: [
+        { scale: interpolate(modeProgress.value, [0, 1], [0.55, 1], Extrapolation.CLAMP) },
+        { rotate: `${rot}deg` },
+      ],
+    };
+  });
+
+  const breathingLayerStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(modeProgress.value, [0, 0.65], [1, 0], Extrapolation.CLAMP),
+    transform: [{ translateX: interpolate(modeProgress.value, [0, 1], [0, -18], Extrapolation.CLAMP) }],
+  }));
+
+  const focusLayerStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(modeProgress.value, [0.35, 1], [0, 1], Extrapolation.CLAMP),
+    transform: [{ translateX: interpolate(modeProgress.value, [0, 1], [18, 0], Extrapolation.CLAMP) }],
+  }));
+
+  const chimeSlotStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(modeProgress.value, [0, 0.6], [1, 0], Extrapolation.CLAMP),
+    transform: [{ scale: interpolate(modeProgress.value, [0, 0.6], [1, 0.92], Extrapolation.CLAMP) }],
+  }));
+
   const circleAnimatedStyle = useAnimatedStyle(() => {
     const floatY = interpolate(circleScale.value, [0.92, 1.16], [2, -6], Extrapolation.CLAMP);
     return {
@@ -462,63 +508,23 @@ export default function BreatheScreen({ navigation }: any) {
     const toRight = nextMode === 'focus';
     const defaultSecs = toRight ? FOCUS_CYCLES[0].seconds : BREATHE_CYCLES[0].seconds;
 
+    setSessionMode(nextMode);
+    setSelectedSeconds(defaultSecs);
+    setTimeLeft(defaultSecs);
+    if (toRight && soundscape === 'silent') {
+      setSoundscape('focus');
+      saveSoundscapePref('focus');
+    }
+
     if (reduceMotion) {
-      modeSlideAnim.setValue(toRight ? 1 : 0);
-      modeContentSlide.setValue(0);
-      modeContentOpacity.setValue(1);
-      setSessionMode(nextMode);
-      setSelectedSeconds(defaultSecs);
-      setTimeLeft(defaultSecs);
-      if (toRight && soundscape === 'silent') {
-        setSoundscape('focus');
-        saveSoundscapePref('focus');
-      }
+      modeProgress.value = toRight ? 1 : 0;
       return;
     }
 
-    Animated.spring(modeSlideAnim, {
-      toValue: toRight ? 1 : 0,
-      friction: 8.5,
-      tension: 85,
-      useNativeDriver: true,
-    }).start();
-
-    Animated.parallel([
-      Animated.timing(modeContentOpacity, {
-        toValue: 0,
-        duration: 120,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(modeContentSlide, {
-        toValue: toRight ? -18 : 18,
-        duration: 120,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
-      setSessionMode(nextMode);
-      setSelectedSeconds(defaultSecs);
-      setTimeLeft(defaultSecs);
-      if (toRight && soundscape === 'silent') {
-        setSoundscape('focus');
-        saveSoundscapePref('focus');
-      }
-      modeContentSlide.setValue(toRight ? 22 : -22);
-      Animated.parallel([
-        Animated.timing(modeContentOpacity, {
-          toValue: 1,
-          duration: 210,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.spring(modeContentSlide, {
-          toValue: 0,
-          friction: 9,
-          tension: 78,
-          useNativeDriver: true,
-        }),
-      ]).start();
+    modeProgress.value = withSpring(toRight ? 1 : 0, {
+      damping: 20,
+      stiffness: 190,
+      mass: 0.85,
     });
   };
 
@@ -694,7 +700,10 @@ export default function BreatheScreen({ navigation }: any) {
               <View
                 onLayout={(e) => {
                   const w = e.nativeEvent.layout.width;
-                  if (w > 0 && w !== segmentWidth) setSegmentWidth(w);
+                  if (w > 0 && w !== segmentWidth) {
+                    setSegmentWidth(w);
+                    segmentWidthSV.value = w;
+                  }
                 }}
                 style={[
                   styles.modeSegmentWrap,
@@ -702,22 +711,12 @@ export default function BreatheScreen({ navigation }: any) {
                 ]}
               >
                 {segmentWidth > 0 && (
-                  <Animated.View
+                  <Reanimated.View
                     pointerEvents="none"
                     style={[
                       styles.modeSegmentIndicator,
-                      {
-                        width: (segmentWidth - 8) / 2,
-                        backgroundColor: COLORS.accentElectricBlue,
-                        transform: [
-                          {
-                            translateX: modeSlideAnim.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [0, (segmentWidth - 8) / 2],
-                            }),
-                          },
-                        ],
-                      },
+                      { backgroundColor: COLORS.accentElectricBlue },
+                      segmentPillStyle,
                     ]}
                   />
                 )}
@@ -747,112 +746,160 @@ export default function BreatheScreen({ navigation }: any) {
                 })}
               </View>
 
-              <Animated.View
+              {/* Anchored Orb with in-place icon morph */}
+              <View
                 style={[
-                  styles.modeContentBlock,
+                  styles.setupOrbBadge,
+                  CARD_SHADOW,
                   {
-                    opacity: modeContentOpacity,
-                    transform: [{ translateX: modeContentSlide }],
+                    backgroundColor: COLORS.amberSoft,
+                    borderColor: COLORS.amberSoftBorder,
                   },
                 ]}
               >
-                <View
-                  style={[
-                    styles.setupOrbBadge,
-                    CARD_SHADOW,
-                    {
-                      backgroundColor: COLORS.amberSoft,
-                      borderColor: COLORS.amberSoftBorder,
-                    },
-                  ]}
+                <Reanimated.View style={[styles.morphIconCenter, windIconStyle]}>
+                  <Feather name="wind" size={30} color={COLORS.accentAmber} />
+                </Reanimated.View>
+                <Reanimated.View style={[styles.morphIconCenter, headphonesIconStyle]}>
+                  <Feather name="headphones" size={30} color={COLORS.accentAmber} />
+                </Reanimated.View>
+              </View>
+
+              {/* Simultaneous cross-slide layers for title, subtitle, and duration pills */}
+              <View style={styles.modeMorphStage}>
+                <Reanimated.View
+                  pointerEvents={sessionMode === 'breathing' ? 'auto' : 'none'}
+                  style={[styles.modeMorphLayer, breathingLayerStyle]}
                 >
-                  <Feather
-                    name={sessionMode === 'focus' ? 'headphones' : 'wind'}
-                    size={30}
-                    color={COLORS.accentAmber}
-                  />
-                </View>
-                <Text style={[styles.setupTitle, { color: COLORS.textPrimary }]}>
-                  {sessionMode === 'focus' ? 'Settle into focus' : 'Choose your duration'}
-                </Text>
-                <Text style={[styles.setupSubtitle, { color: COLORS.textSecondary }]}>
-                  {sessionMode === 'focus'
-                    ? 'Calming ambient sound with a gentle focus timer.'
-                    : 'Follow the 4-second rhythm: Inhale, Hold, Exhale, and Rest.'}
-                </Text>
-
-                <View style={styles.presetRow}>
-                  {(sessionMode === 'focus' ? FOCUS_CYCLES : BREATHE_CYCLES).map((c) => {
-                    const active = selectedSeconds === c.seconds;
-                    return (
-                      <TouchableOpacity
-                        key={c.seconds}
-                        onPress={() => handleSelectDuration(c.seconds)}
-                        style={[
-                          styles.presetPill,
-                          {
-                            backgroundColor: active
-                              ? COLORS.accentElectricBlue
-                              : COLORS.surfaceCard,
-                            borderColor: active ? COLORS.accentElectricBlue : COLORS.border,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                      >
-                        <Text
+                  <Text style={[styles.setupTitle, { color: COLORS.textPrimary }]}>
+                    Choose your duration
+                  </Text>
+                  <Text style={[styles.setupSubtitle, { color: COLORS.textSecondary }]}>
+                    Follow the 4-second rhythm: Inhale, Hold, Exhale, and Rest.
+                  </Text>
+                  <View style={styles.presetRow}>
+                    {BREATHE_CYCLES.map((c) => {
+                      const active = sessionMode === 'breathing' && selectedSeconds === c.seconds;
+                      return (
+                        <TouchableOpacity
+                          key={c.seconds}
+                          onPress={() => handleSelectDuration(c.seconds)}
                           style={[
-                            styles.presetText,
-                            { color: active ? '#FFFFFF' : COLORS.textSecondary },
+                            styles.presetPill,
+                            {
+                              backgroundColor: active
+                                ? COLORS.accentElectricBlue
+                                : COLORS.surfaceCard,
+                              borderColor: active ? COLORS.accentElectricBlue : COLORS.border,
+                            },
                           ]}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
                         >
-                          {c.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                          <Text
+                            style={[
+                              styles.presetText,
+                              { color: active ? '#FFFFFF' : COLORS.textSecondary },
+                            ]}
+                          >
+                            {c.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </Reanimated.View>
 
-                <Text style={[styles.soundSectionLabel, { color: COLORS.textSecondary }]}>
-                  SOUNDSCAPE
-                </Text>
-                <View style={styles.soundscapeRow}>
-                  {SOUNDSCAPES.map((s) => {
-                    const active = soundscape === s.id;
-                    return (
-                      <TouchableOpacity
-                        key={s.id}
-                        onPress={() => handleSelectSoundscape(s.id)}
-                        style={[
-                          styles.soundChip,
-                          {
-                            backgroundColor: active ? COLORS.amberSoft : COLORS.surfaceCard,
-                            borderColor: active ? COLORS.accentAmber : COLORS.border,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                        accessibilityLabel={s.label + ' soundscape'}
-                      >
-                        <Feather
-                          name={s.icon}
-                          size={13}
-                          color={active ? COLORS.accentAmber : COLORS.textSecondary}
-                        />
-                        <Text
+                <Reanimated.View
+                  pointerEvents={sessionMode === 'focus' ? 'auto' : 'none'}
+                  style={[styles.modeMorphOverlay, focusLayerStyle]}
+                >
+                  <Text style={[styles.setupTitle, { color: COLORS.textPrimary }]}>
+                    Settle into focus
+                  </Text>
+                  <Text style={[styles.setupSubtitle, { color: COLORS.textSecondary }]}>
+                    Calming ambient sound with a gentle focus timer.
+                  </Text>
+                  <View style={styles.presetRow}>
+                    {FOCUS_CYCLES.map((c) => {
+                      const active = sessionMode === 'focus' && selectedSeconds === c.seconds;
+                      return (
+                        <TouchableOpacity
+                          key={c.seconds}
+                          onPress={() => handleSelectDuration(c.seconds)}
                           style={[
-                            styles.soundChipText,
-                            { color: active ? COLORS.accentAmber : COLORS.textSecondary },
+                            styles.presetPill,
+                            {
+                              backgroundColor: active
+                                ? COLORS.accentElectricBlue
+                                : COLORS.surfaceCard,
+                              borderColor: active ? COLORS.accentElectricBlue : COLORS.border,
+                            },
                           ]}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
                         >
-                          {s.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                          <Text
+                            style={[
+                              styles.presetText,
+                              { color: active ? '#FFFFFF' : COLORS.textSecondary },
+                            ]}
+                          >
+                            {c.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </Reanimated.View>
+              </View>
 
-                {sessionMode === 'breathing' && (
+              {/* Anchored shared Soundscape row */}
+              <Text style={[styles.soundSectionLabel, { color: COLORS.textSecondary }]}>
+                SOUNDSCAPE
+              </Text>
+              <View style={styles.soundscapeRow}>
+                {SOUNDSCAPES.map((s) => {
+                  const active = soundscape === s.id;
+                  return (
+                    <TouchableOpacity
+                      key={s.id}
+                      onPress={() => handleSelectSoundscape(s.id)}
+                      style={[
+                        styles.soundChip,
+                        {
+                          backgroundColor: active ? COLORS.amberSoft : COLORS.surfaceCard,
+                          borderColor: active ? COLORS.accentAmber : COLORS.border,
+                        },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={s.label + ' soundscape'}
+                    >
+                      <Feather
+                        name={s.icon}
+                        size={13}
+                        color={active ? COLORS.accentAmber : COLORS.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.soundChipText,
+                          { color: active ? COLORS.accentAmber : COLORS.textSecondary },
+                        ]}
+                      >
+                        {s.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Fixed-height slot so Chimes fades smoothly without shifting layout */}
+              <View
+                style={styles.chimeSlotContainer}
+                pointerEvents={sessionMode === 'breathing' ? 'auto' : 'none'}
+              >
+                <Reanimated.View style={chimeSlotStyle}>
                   <TouchableOpacity
                     onPress={handleToggleChimes}
                     style={[
@@ -879,8 +926,8 @@ export default function BreatheScreen({ navigation }: any) {
                       Inhale / Exhale Chimes: {chimesEnabled ? 'On' : 'Off'}
                     </Text>
                   </TouchableOpacity>
-                )}
-              </Animated.View>
+                </Reanimated.View>
+              </View>
             </Animated.View>
 
             <Animated.View style={getCompletionAnimStyle(setupCtaAnim, 18)}>
@@ -1475,8 +1522,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'Manrope_700Bold',
   },
-  modeContentBlock: {
+  morphIconCenter: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeMorphStage: {
     width: '100%',
+    position: 'relative',
+    alignItems: 'center',
+  },
+  modeMorphLayer: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  modeMorphOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  chimeSlotContainer: {
+    height: 48,
+    marginTop: 10,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   focusRippleRing: {
