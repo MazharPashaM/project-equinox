@@ -852,21 +852,36 @@ export default function QuoteViewerScreen() {
                   },
                 ]}
               >
-                <Text style={[styles.shareCardQuoteMark, { color: COLORS.accentAmber }]}>
-                  “
-                </Text>
+                <View style={styles.shareCardBody}>
+                  <Text style={[styles.shareCardQuoteMark, { color: COLORS.accentAmber }]}>
+                    “
+                  </Text>
+                  <Text
+                    style={[
+                      styles.shareCardQuoteText,
+                      { color: isDark ? '#FFFFFF' : COLORS.textPrimary },
+                    ]}
+                    numberOfLines={4}
+                    adjustsFontSizeToFit
+                  >
+                    {activeQuote.quote}
+                  </Text>
+                  <Text style={[styles.shareCardAuthorText, { color: COLORS.primaryAccent }]}>
+                    — {activeQuote.author.toUpperCase()} —
+                  </Text>
+                </View>
+
                 <Text
                   style={[
-                    styles.shareCardQuoteText,
-                    { color: isDark ? '#FFFFFF' : COLORS.textPrimary },
+                    styles.shareCardFooterText,
+                    {
+                      color: isDark
+                        ? 'rgba(255, 255, 255, 0.62)'
+                        : 'rgba(15, 23, 42, 0.55)',
+                    },
                   ]}
-                  numberOfLines={4}
-                  adjustsFontSizeToFit
                 >
-                  {activeQuote.quote}
-                </Text>
-                <Text style={[styles.shareCardAuthorText, { color: COLORS.primaryAccent }]}>
-                  — {activeQuote.author.toUpperCase()} —
+                  Shared from Equinox
                 </Text>
               </View>
             </View>
@@ -1033,9 +1048,14 @@ const styles = StyleSheet.create({
   },
   offscreenShareOverlay: {
     flex: 1,
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 28,
-    paddingVertical: 22,
+    paddingTop: 18,
+    paddingBottom: 14,
+  },
+  shareCardBody: {
+    flex: 1,
+    justifyContent: 'center',
   },
   shareCardQuoteMark: {
     fontSize: 44,
@@ -1048,11 +1068,17 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 27,
     fontFamily: 'Manrope_700Bold',
-    marginBottom: 14,
+    marginBottom: 12,
   },
   shareCardAuthorText: {
     fontSize: 11,
     fontFamily: 'Manrope_800ExtraBold',
     letterSpacing: 1.6,
+  },
+  shareCardFooterText: {
+    fontSize: 10,
+    fontFamily: 'Manrope_600SemiBold',
+    letterSpacing: 0.4,
+    textAlign: 'right',
   },
 });
