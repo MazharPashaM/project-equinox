@@ -578,6 +578,41 @@ export async function syncNotificationSchedule(): Promise<void> {
   }
 }
 
+export async function sendImmediateTestNotification(): Promise<{
+  sent: boolean;
+  errorMessage?: string;
+}> {
+  try {
+    const perm = await requestNotificationPermissionIfNeeded();
+    if (!perm.granted) {
+      return {
+        sent: false,
+        errorMessage: 'Notification permission is required to preview a reminder.',
+      };
+    }
+    configureNotificationHandler();
+    await ensureAndroidChannels();
+    const prefs = await getNotificationPreferences();
+    const { prompt } = getNextPrompt(prefs.lastPromptIndex ?? -1);
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: prompt.title,
+        body: prompt.body,
+        sound: false,
+        data: { targetScreen: prompt.targetScreen },
+        ...(Platform.OS === 'android' ? { channelId: DAILY_CHANNEL_ID } : {}),
+      },
+      trigger: null,
+    });
+    return { sent: true };
+  } catch {
+    return {
+      sent: false,
+      errorMessage: 'Could not send test notification on this device.',
+    };
+  }
+}
+
 export async function sendWellbeingSupportNotificationIfAllowed(): Promise<boolean> {
   const prefs = await getNotificationPreferences();
   if (!prefs.wellbeingPromptsEnabled || !prefs.dailyRemindersEnabled) {

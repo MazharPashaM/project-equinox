@@ -67,7 +67,12 @@ jest.mock('expo-secure-store', () => ({
 
 jest.mock('expo-crypto', () => ({
   __esModule: true,
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
   getRandomBytes: jest.fn((size: number) => new Uint8Array(nodeCrypto.randomBytes(size))),
+  getRandomBytesAsync: jest.fn(async (size: number) => new Uint8Array(nodeCrypto.randomBytes(size))),
+  digestStringAsync: jest.fn(async (_algorithm: string, data: string) =>
+    nodeCrypto.createHash('sha256').update(data).digest('hex')
+  ),
 }));
 
 jest.mock('expo-file-system/legacy', () => ({

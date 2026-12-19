@@ -12,7 +12,6 @@ export const isDemoToolsAllowed = (): boolean =>
   typeof __DEV__ !== 'undefined' ? __DEV__ : false;
 
 export async function isDemoModeActive(): Promise<boolean> {
-  if (!isDemoToolsAllowed()) return false;
   try {
     return (await AsyncStorage.getItem(DEMO_MODE_KEY)) === 'true';
   } catch {
@@ -20,8 +19,11 @@ export async function isDemoModeActive(): Promise<boolean> {
   }
 }
 
-export async function setDemoModeActive(active: boolean): Promise<void> {
-  if (!isDemoToolsAllowed() && active) return;
+export async function setDemoModeActive(
+  active: boolean,
+  adminAuthorized = false
+): Promise<void> {
+  if (!isDemoToolsAllowed() && !adminAuthorized && active) return;
   if (active) {
     await AsyncStorage.setItem(DEMO_MODE_KEY, 'true');
   } else {
@@ -55,9 +57,10 @@ export async function saveActiveCheckins(records: any[]): Promise<void> {
 
 export async function loadDemoPreset(
   preset: 'early_warning' | 'rich_entries',
-  nickname: string
+  nickname: string,
+  adminAuthorized = false
 ): Promise<void> {
-  if (!isDemoToolsAllowed()) return;
+  if (!isDemoToolsAllowed() && !adminAuthorized) return;
   const now = Date.now();
   const sample =
     preset === 'early_warning'
@@ -109,7 +112,7 @@ export async function loadDemoPreset(
         }));
 
   await AsyncStorage.setItem(DEMO_CHECKINS_KEY, JSON.stringify(sample));
-  await setDemoModeActive(true);
+  await setDemoModeActive(true, adminAuthorized);
 }
 
 export async function exitDemoMode(): Promise<void> {

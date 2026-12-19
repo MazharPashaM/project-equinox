@@ -33,9 +33,6 @@ import {
   setSensitiveItem,
 } from '../utils/secureStorage';
 import {
-  setOnboardingCompleted,
-} from '../utils/privacyConsent';
-import {
   formatReminderTime,
   getNotificationPreferences,
   setDailyRemindersEnabled,
@@ -43,13 +40,10 @@ import {
   setWellbeingPromptsEnabled,
 } from '../utils/notificationService';
 import {
-  exitDemoMode,
-  isDemoModeActive,
-  isDemoToolsAllowed,
   loadActiveCheckins,
-  loadDemoPreset,
   saveActiveCheckins,
 } from '../utils/demoData';
+import { verifyAdminPin } from '../utils/adminAuth';
 import { deleteManagedPhotoFile } from '../utils/photoStorage';
 import { useResponsiveLayout } from '../utils/responsive';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
@@ -194,16 +188,17 @@ export default function ProfileScreen({ navigation }: any) {
   const [draftMinute, setDraftMinute] = useState(0);
   const [draftPeriod, setDraftPeriod] = useState<'AM' | 'PM'>('PM');
   const [wellbeingPromptsEnabled, setWellbeingPromptsEnabledState] = useState(true);
-  const [demoMode, setDemoMode] = useState(false);
+  const [showAdminPinModal, setShowAdminPinModal] = useState(false);
+  const [adminPinInput, setAdminPinInput] = useState('');
+  const [adminPinError, setAdminPinError] = useState<string | null>(null);
+  const [isVerifyingPin, setIsVerifyingPin] = useState(false);
   const [isErasing, setIsErasing] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
   const [isEditing, setIsEditing] = useState(false);
   const [tempName, setTempName] = useState('');
 
-  const [showRestartWarning, setShowRestartWarning] = useState(false);
   const [showEraseWarning, setShowEraseWarning] = useState(false);
-  const [showAdvancedSampleModal, setShowAdvancedSampleModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackRating, setFeedbackRating] = useState<number>(0);
   const [feedbackCategory, setFeedbackCategory] =
@@ -287,11 +282,10 @@ export default function ProfileScreen({ navigation }: any) {
 
   const loadData = useCallback(async () => {
     try {
-      const [savedName, records, notifPrefs, demo] = await Promise.all([
+      const [savedName, records, notifPrefs] = await Promise.all([
         getSensitiveItem(SENSITIVE_STORAGE_KEYS.NICKNAME),
         loadActiveCheckins(),
         getNotificationPreferences(),
-        isDemoModeActive(),
       ]);
 
       if (savedName) {
@@ -303,7 +297,6 @@ export default function ProfileScreen({ navigation }: any) {
       setReminderHour(notifPrefs.reminderHour);
       setReminderMinute(notifPrefs.reminderMinute);
       setWellbeingPromptsEnabledState(notifPrefs.wellbeingPromptsEnabled);
-      setDemoMode(demo);
 
       applyCheckinRecordsState(Array.isArray(records) ? records : []);
     } catch (error) {
@@ -355,9 +348,10 @@ export default function ProfileScreen({ navigation }: any) {
 
       return () => {
         setIsEditing(false);
-        setShowRestartWarning(false);
         setShowEraseWarning(false);
-        setShowAdvancedSampleModal(false);
+        setShowAdminPinModal(false);
+        setAdminPinInput('');
+        setAdminPinError(null);
         setShowTimeModal(false);
         setShowDeleteDayModal(false);
         setSelectedDayToDelete(null);
@@ -579,38 +573,35 @@ export default function ProfileScreen({ navigation }: any) {
     }
   };
 
-  const handleLoadEarlyWarningSample = async () => {
-    try {
-      await loadDemoPreset('early_warning', nickname);
-      setShowAdvancedSampleModal(false);
-      await loadData();
-      showNotice(
-        'Demo Mode Active',
-        'Isolated sample entries loaded for testing. Your real user records are untouched.'
-      );
-    } catch (e) {
-      console.error(e);
-    }
+  const handleOpenAdminPin = () => {
+    triggerSelectionHaptic();
+    setAdminPinInput('');
+    setAdminPinError(null);
+    setShowAdminPinModal(true);
   };
 
-  const handleLoadRichMediaSample = async () => {
+  const handleVerifyAdminPin = async () => {
+    if (isVerifyingPin) return;
+    setIsVerifyingPin(true);
+    setAdminPinError(null);
     try {
-      await loadDemoPreset('rich_entries', nickname);
-      setShowAdvancedSampleModal(false);
-      await loadData();
-      showNotice(
-        'Demo Mode Active',
-        'Isolated rich sample entries loaded for testing. Your real user records are untouched.'
-      );
-    } catch (e) {
-      console.error(e);
+      const res = await verifyAdminPin(adminPinInput);
+      if (res.ok) {
+        triggerSuccessHaptic();
+        setShowAdminPinModal(false);
+        setAdminPinInput('');
+        setAdminPinError(null);
+        navigation.navigate('AdminPanel');
+      } else if (res.lockedRemainingSec) {
+        setAdminPinError(`Too many attempts. Try again in ${res.lockedRemainingSec}s.`);
+      } else {
+        setAdminPinError(
+          `Incorrect PIN (${res.attemptsLeft ?? 0} attempts left).`
+        );
+      }
+    } finally {
+      setIsVerifyingPin(false);
     }
-  };
-
-  const handleExitDemoMode = async () => {
-    await exitDemoMode();
-    await loadData();
-    showNotice('Demo Mode Exited', 'Returned to your real local records.');
   };
 
   const switchRotate = themeSwitchAnim.interpolate({
@@ -1084,37 +1075,6 @@ export default function ProfileScreen({ navigation }: any) {
                 styles.settingRowGrouped,
                 { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
               ]}
-              onPress={() => startTour('whats_new')}
-              accessibilityLabel="Explore What’s New"
-            >
-              <View style={styles.settingTextCol}>
-                <Text
-                  style={[styles.settingTitle, { color: COLORS.textPrimary }]}
-                  maxFontSizeMultiplier={1.25}
-                >
-                  Explore What’s New (Preview)
-                </Text>
-                <Text
-                  style={[styles.settingDesc, { color: COLORS.textSecondary }]}
-                  maxFontSizeMultiplier={1.25}
-                >
-                  Test the interactive guide for Quote sharing, chart zoom, and Breathing.
-                </Text>
-              </View>
-              <Feather
-                name="chevron-right"
-                size={20}
-                color={COLORS.accentAmber}
-              />
-            </TactilePress>
-
-            <TactilePress
-              reduceMotion={reduceMotion}
-              scaleTo={0.985}
-              style={[
-                styles.settingRowGrouped,
-                { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
-              ]}
               onPress={() => {
                 setSelectedDayToDelete(null);
                 setShowDeleteDayModal(true);
@@ -1179,52 +1139,29 @@ export default function ProfileScreen({ navigation }: any) {
               reduceMotion={reduceMotion}
               scaleTo={0.985}
               style={[styles.settingRowGrouped, { borderBottomWidth: 0 }]}
-              onPress={() => setShowRestartWarning(true)}
-              accessibilityLabel="Restart Onboarding Setup"
+              onPress={handleOpenAdminPin}
+              accessibilityLabel="Admin and Demo Tools"
             >
               <View style={styles.settingTextCol}>
                 <Text
                   style={[styles.settingTitle, { color: COLORS.textPrimary }]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Restart Onboarding Setup
+                  Admin & Demo Tools
                 </Text>
                 <Text
                   style={[styles.settingDesc, { color: COLORS.textSecondary }]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Want to personalise Equinox again? Start fresh.
+                  PIN-protected presenter & demo controls.
                 </Text>
               </View>
-              <Feather
-                name="chevron-right"
-                size={20}
-                color={isDark ? COLORS.textMuted : COLORS.primaryAccent}
-              />
+              <Feather name="lock" size={18} color={COLORS.accentAmber} />
             </TactilePress>
           </View>
         </Animated.View>
 
         <Animated.View style={[styles.eraseBtnContainer, getEntranceStyle(animErase, 14)]}>
-          {isDemoToolsAllowed() && (
-            <TouchableOpacity
-              onPress={() => (demoMode ? handleExitDemoMode() : setShowAdvancedSampleModal(true))}
-              style={styles.bottomLinkTouch}
-              accessibilityRole="button"
-              accessibilityLabel={demoMode ? 'Exit Demo Mode' : 'Load Demo Sample Data'}
-            >
-              <Text
-                style={[
-                  styles.eraseText,
-                  { color: demoMode ? COLORS.accentAmber : COLORS.primaryAccent, textDecorationLine: 'none' },
-                ]}
-                maxFontSizeMultiplier={1.2}
-              >
-                {demoMode ? 'Exit Demo Mode (Return to Real Data)' : '+ Load Demo Sample Data (Dev)'}
-              </Text>
-            </TouchableOpacity>
-          )}
-
           <TouchableOpacity
             onPress={() => setShowEraseWarning(true)}
             style={styles.bottomLinkTouch}
@@ -1591,77 +1528,93 @@ export default function ProfileScreen({ navigation }: any) {
         </ScrollView>
       </SpringModal>
 
-      <SpringModal visible={showRestartWarning} onClose={() => setShowRestartWarning(false)}>
-        <Text style={[styles.modalTitle, { color: COLORS.textPrimary }]}>Restart Setup?</Text>
-        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 20 }]}>
-          This will reset your onboarding preferences. Your saved mood history and reflections will NOT be deleted.
+      <SpringModal
+        visible={showAdminPinModal}
+        onClose={() => {
+          setShowAdminPinModal(false);
+          setAdminPinInput('');
+          setAdminPinError(null);
+        }}
+      >
+        <Text style={[styles.modalTitle, { color: COLORS.textPrimary }]}>
+          Admin Access
         </Text>
+        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 14 }]}>
+          Enter the 4-digit Admin PIN to unlock presenter & demo tools.
+        </Text>
+
+        <TextInput
+          style={[
+            styles.modalInput,
+            {
+              backgroundColor: COLORS.surfaceElevated,
+              borderColor: adminPinError ? COLORS.statusDanger : COLORS.border,
+              color: COLORS.textPrimary,
+              textAlign: 'center',
+              letterSpacing: 10,
+              fontSize: 20,
+              fontFamily: 'Manrope_800ExtraBold',
+            },
+          ]}
+          value={adminPinInput}
+          onChangeText={(txt) => {
+            setAdminPinInput(txt.replace(/[^\d]/g, '').slice(0, 4));
+            if (adminPinError) setAdminPinError(null);
+          }}
+          placeholder="••••"
+          placeholderTextColor={COLORS.textMuted}
+          keyboardType="number-pad"
+          secureTextEntry
+          maxLength={4}
+          autoFocus
+          returnKeyType="done"
+          onSubmitEditing={handleVerifyAdminPin}
+          accessibilityLabel="Admin PIN input"
+        />
+
+        {adminPinError && (
+          <Text
+            style={{
+              color: COLORS.statusDanger,
+              fontSize: 12.5,
+              fontFamily: 'Manrope_600SemiBold',
+              textAlign: 'center',
+              marginBottom: 12,
+            }}
+          >
+            {adminPinError}
+          </Text>
+        )}
+
         <View style={styles.modalActions}>
           <TouchableOpacity
             style={[styles.modalBtnCancel, { borderColor: COLORS.border }]}
-            onPress={() => setShowRestartWarning(false)}
+            onPress={() => {
+              setShowAdminPinModal(false);
+              setAdminPinInput('');
+              setAdminPinError(null);
+            }}
           >
-            <Text style={[styles.modalBtnCancelText, { color: COLORS.textPrimary }]}>Cancel</Text>
+            <Text style={[styles.modalBtnCancelText, { color: COLORS.textPrimary }]}>
+              Cancel
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.modalBtnSave, { backgroundColor: COLORS.accentElectricBlue }]}
-            onPress={async () => {
-              setShowRestartWarning(false);
-              await setOnboardingCompleted(false);
-              navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
-            }}
+            style={[
+              styles.modalBtnSave,
+              {
+                backgroundColor: COLORS.accentElectricBlue,
+                opacity: adminPinInput.length === 4 && !isVerifyingPin ? 1 : 0.6,
+              },
+            ]}
+            disabled={adminPinInput.length !== 4 || isVerifyingPin}
+            onPress={handleVerifyAdminPin}
           >
-            <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>Restart</Text>
+            <Text style={[styles.modalBtnSaveText, { color: '#FFFFFF' }]}>
+              {isVerifyingPin ? 'Verifying...' : 'Unlock'}
+            </Text>
           </TouchableOpacity>
         </View>
-      </SpringModal>
-
-      <SpringModal
-        visible={showAdvancedSampleModal}
-        onClose={() => setShowAdvancedSampleModal(false)}
-      >
-        <Text style={[styles.modalTitle, { color: COLORS.textPrimary, marginBottom: 15 }]}>
-          Load Sample Data
-        </Text>
-
-        <TouchableOpacity
-          style={[
-            styles.modalBtnFull,
-            { backgroundColor: COLORS.statusDanger, marginBottom: 10 },
-          ]}
-          onPress={handleLoadEarlyWarningSample}
-        >
-          <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>
-            Test Early Warning (3 Low Days)
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.modalBtnFull,
-            { backgroundColor: COLORS.accentElectricBlue, marginBottom: 18 },
-          ]}
-          onPress={handleLoadRichMediaSample}
-        >
-          <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>
-            Test Rich Entries (Titles & Tags)
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => setShowAdvancedSampleModal(false)}
-          style={{ paddingVertical: 8 }}
-        >
-          <Text
-            style={{
-              color: COLORS.textSecondary,
-              textAlign: 'center',
-              fontFamily: 'Manrope_700Bold',
-            }}
-          >
-            Cancel
-          </Text>
-        </TouchableOpacity>
       </SpringModal>
 
       <SpringModal visible={showEraseWarning} onClose={() => setShowEraseWarning(false)}>
