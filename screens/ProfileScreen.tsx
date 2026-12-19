@@ -1058,13 +1058,13 @@ export default function ProfileScreen({ navigation }: any) {
                   style={[styles.settingTitle, { color: COLORS.textPrimary }]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Explore What’s New
+                  Explore What’s New (Preview)
                 </Text>
                 <Text
                   style={[styles.settingDesc, { color: COLORS.textSecondary }]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Interactive tour of Quote Card sharing, chart zoom, and Breathing.
+                  Test the interactive guide for Quote sharing, chart zoom, and Breathing.
                 </Text>
               </View>
               <Feather

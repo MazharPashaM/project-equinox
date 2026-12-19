@@ -27,7 +27,7 @@ export interface TourTargetRect {
 export interface TourStep {
   id: string;
   targetKey: string;
-  screen: 'Home' | 'QuoteViewer' | 'Trend' | 'Profile';
+  screen: 'Home' | 'CheckIn' | 'QuoteViewer' | 'Trend' | 'Profile';
   badge: string;
   title: string;
   description: string;
@@ -42,7 +42,7 @@ const FIRST_TIME_STEPS: TourStep[] = [
     id: 'home_progress',
     targetKey: 'home-progress',
     screen: 'Home',
-    badge: '1 OF 5 · DAILY PROGRESS',
+    badge: '1 OF 6 · DAILY PROGRESS',
     title: 'Your Daily Wellness Hub',
     description:
       'Track today’s mood check-in, breathing sessions, and current streak right here.',
@@ -55,20 +55,33 @@ const FIRST_TIME_STEPS: TourStep[] = [
     id: 'tab_fab',
     targetKey: 'tab-fab',
     screen: 'Home',
-    badge: '2 OF 5 · QUICK LOG',
+    badge: '2 OF 6 · QUICK LOG',
     title: 'Tap + to Quick Log',
     description:
-      'Press the + button anytime to start a 4-step Mood Check-in or save a Photo Memory.',
+      'Press the + button to preview the 4-step Mood Check-in (or save a Photo Memory anytime).',
     actionHint: 'Press the + button',
     shape: 'circle',
     padding: 8,
     requiresTargetPress: true,
   },
   {
+    id: 'checkin_mood',
+    targetKey: 'checkin-mood',
+    screen: 'CheckIn',
+    badge: '3 OF 6 · MOOD CHECK-IN',
+    title: '4-Step Mood Check-in',
+    description:
+      'Slide to pick how you feel, then tag activities, feelings, and an optional reflection.',
+    actionHint: 'Tap slider or Continue',
+    shape: 'rect',
+    padding: 10,
+    requiresTargetPress: false,
+  },
+  {
     id: 'tab_quotes',
     targetKey: 'tab-QuoteViewer',
     screen: 'Home',
-    badge: '3 OF 5 · QUOTES',
+    badge: '4 OF 6 · QUOTES',
     title: 'Open Daily Quotes',
     description:
       'Press the Quotes tab to read and swipe through daily mindfulness reflections.',
@@ -81,7 +94,7 @@ const FIRST_TIME_STEPS: TourStep[] = [
     id: 'tab_trend',
     targetKey: 'tab-Trend',
     screen: 'QuoteViewer',
-    badge: '4 OF 5 · INSIGHTS',
+    badge: '5 OF 6 · INSIGHTS',
     title: 'Explore Mood Trends',
     description:
       'Press the Trend tab to view your mood charts, pattern summaries, and records.',
@@ -94,7 +107,7 @@ const FIRST_TIME_STEPS: TourStep[] = [
     id: 'tab_profile',
     targetKey: 'tab-Profile',
     screen: 'Trend',
-    badge: '5 OF 5 · PROFILE & TRIAL',
+    badge: '6 OF 6 · PROFILE & TRIAL',
     title: 'Visit Profile & Controls',
     description:
       'Press Profile to load sample trends, delete a day’s entries, or send trial feedback.',
@@ -202,7 +215,7 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
 
   const targetsRef = useRef<Record<string, TourTargetNode | null>>({});
   const measureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCandidateRef = useRef<TourTargetRect | null>(null);
 
   const steps = useMemo(() => {
     if (activeTour === 'first_time') return FIRST_TIME_STEPS;
@@ -244,51 +257,50 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
 
     const node = targetsRef.current[key];
     if (!node || typeof node.measureInWindow !== 'function') {
-      if (attempt < 8) {
-        measureTimerRef.current = setTimeout(() => measureKey(key, attempt + 1), 90);
+      if (attempt < 10) {
+        measureTimerRef.current = setTimeout(() => measureKey(key, attempt + 1), 130);
       }
       return;
     }
 
     node.measureInWindow((x: number, y: number, width: number, height: number) => {
       if (width > 0 && height > 0) {
-        setTargetRect((prev) => {
-          if (
-            prev &&
-            Math.abs(prev.x - x) < 0.5 &&
-            Math.abs(prev.y - y) < 0.5 &&
-            Math.abs(prev.width - width) < 0.5 &&
-            Math.abs(prev.height - height) < 0.5
-          ) {
-            return prev;
-          }
-          return { x, y, width, height };
-        });
-      } else if (attempt < 8) {
-        measureTimerRef.current = setTimeout(() => measureKey(key, attempt + 1), 90);
+        const prevCandidate = lastCandidateRef.current;
+        const settled =
+          prevCandidate &&
+          Math.abs(prevCandidate.x - x) < 1 &&
+          Math.abs(prevCandidate.y - y) < 1 &&
+          Math.abs(prevCandidate.width - width) < 1 &&
+          Math.abs(prevCandidate.height - height) < 1;
+
+        lastCandidateRef.current = { x, y, width, height };
+
+        if (settled || attempt >= 8) {
+          setTargetRect({ x, y, width, height });
+        } else {
+          measureTimerRef.current = setTimeout(() => measureKey(key, attempt + 1), 130);
+        }
+      } else if (attempt < 10) {
+        measureTimerRef.current = setTimeout(() => measureKey(key, attempt + 1), 130);
       }
     });
   }, []);
 
   const remeasureActiveTarget = useCallback(() => {
     if (!activeStep) return;
-    // Wait for tab/screen entrance animations to settle, then confirm after longer springs
-    const delay = Platform.OS === 'android' ? 340 : 280;
+    lastCandidateRef.current = null;
+    const delay = Platform.OS === 'android' ? 420 : 340;
     if (measureTimerRef.current) clearTimeout(measureTimerRef.current);
-    if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
 
     measureTimerRef.current = setTimeout(() => {
-      measureKey(activeStep.targetKey);
+      measureKey(activeStep.targetKey, 0);
     }, delay);
-
-    settleTimerRef.current = setTimeout(() => {
-      measureKey(activeStep.targetKey);
-    }, 720);
   }, [activeStep, measureKey]);
 
   useEffect(() => {
     if (!activeStep) {
       setTargetRect(null);
+      lastCandidateRef.current = null;
       return;
     }
     remeasureActiveTarget();
@@ -296,10 +308,6 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
       if (measureTimerRef.current) {
         clearTimeout(measureTimerRef.current);
         measureTimerRef.current = null;
-      }
-      if (settleTimerRef.current) {
-        clearTimeout(settleTimerRef.current);
-        settleTimerRef.current = null;
       }
     };
   }, [activeStep, remeasureActiveTarget]);
@@ -328,6 +336,7 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
 
   const advanceTour = useCallback(() => {
     if (!activeTour) return;
+    const currentStep = steps[stepIndex];
     const nextIdx = stepIndex + 1;
     if (nextIdx >= steps.length) {
       const finishedTour = activeTour;
@@ -337,19 +346,27 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
       persistTourCompletion(finishedTour, true, steps.length);
       return;
     }
+    const nextStep = steps[nextIdx];
     setTargetRect(null);
     setStepIndex(nextIdx);
-  }, [activeTour, stepIndex, steps.length, persistTourCompletion]);
+    if (nextStep && (nextStep.screen === 'CheckIn' || currentStep?.screen === 'CheckIn')) {
+      onNavigateToScreen?.(nextStep.screen);
+    }
+  }, [activeTour, stepIndex, steps, persistTourCompletion, onNavigateToScreen]);
 
   const skipTour = useCallback(() => {
     if (!activeTour) return;
     const skippedTour = activeTour;
+    const currentStep = steps[stepIndex];
     const reached = stepIndex + 1;
     setActiveTour(null);
     setTargetRect(null);
     setStepIndex(0);
+    if (currentStep?.screen === 'CheckIn') {
+      onNavigateToScreen?.('Home');
+    }
     persistTourCompletion(skippedTour, false, reached);
-  }, [activeTour, stepIndex, persistTourCompletion]);
+  }, [activeTour, stepIndex, steps, persistTourCompletion, onNavigateToScreen]);
 
   const completeTourStep = useCallback(
     (stepId: string) => {

@@ -80,7 +80,11 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
   const handleTourNavigate = useCallback(
     (screen: TourStep['screen']) => {
       if (!navigationRef.isReady()) return;
-      navigationRef.navigate('MainTabs', { screen });
+      if (screen === 'CheckIn') {
+        navigationRef.navigate('CheckIn');
+      } else {
+        navigationRef.navigate('MainTabs', { screen });
+      }
     },
     [navigationRef]
   );
