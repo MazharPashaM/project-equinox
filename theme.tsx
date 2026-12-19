@@ -146,7 +146,7 @@ export const LIGHT_COLORS: ThemeColors = {
   amberSoftBorder: 'rgba(232, 141, 8, 0.22)',
   cardShadowColor: '#0F1E42',
   insightsGradient: ['#FFFFFF', '#F7FAFF'],
-  breathingGradient: ['#EAF3FF', '#DCEBFF'],
+  breathingGradient: ['#19B5F5', '#087EF5'],
   breathingBorder: 'rgba(8, 126, 245, 0.16)',
   breathingOnSurface: '#0B1533',
   breathingSubOnSurface: '#4B5D7E',

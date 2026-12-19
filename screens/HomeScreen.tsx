@@ -825,7 +825,7 @@ export default function HomeScreen({ navigation }: any) {
                 colors={
                   isDark
                     ? (['#11274D', '#0C1D3B'] as const)
-                    : COLORS.breathingGradient
+                    : (['#EAF3FF', '#DCEBFF'] as const)
                 }
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}

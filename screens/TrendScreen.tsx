@@ -213,20 +213,20 @@ const CompactRecordCard = ({
             backgroundColor: isSelected
               ? isDark
                 ? '#2B1A2D'
-                : '#FFECEF'
+                : '#FFDCE1'
               : isLowMood
                 ? isDark
                   ? '#1D192C'
-                  : '#FFF7F8'
+                  : '#FFF2F4'
                 : COLORS.surfaceCard,
             borderColor: isSelected
               ? COLORS.statusDanger
               : isLowMood
                 ? isDark
                   ? COLORS.statusDanger
-                  : 'rgba(230, 57, 70, 0.28)'
+                  : 'rgba(230, 57, 70, 0.58)'
                 : COLORS.border,
-            borderWidth: isSelected || isLowMood ? 1.5 : 1,
+            borderWidth: isSelected ? 2 : isLowMood ? 1.5 : 1,
           },
         ]}
       >
@@ -1036,7 +1036,13 @@ export default function TrendScreen() {
 
           {/* Records Section */}
           <Animated.View style={getEntranceStyle(animRecords, 14)}>
-            <Text style={[styles.sectionTitle, { color: COLORS.textPrimary }]}>
+            <Text
+              style={[
+                styles.sectionTitle,
+                { color: COLORS.textPrimary },
+                isSelectionMode && { opacity: 0.28 },
+              ]}
+            >
               Your Records
             </Text>
 
@@ -1045,6 +1051,7 @@ export default function TrendScreen() {
                 styles.searchBox,
                 CARD_SHADOW,
                 { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                isSelectionMode && { opacity: 0.28 },
               ]}
             >
               <Feather name="search" size={15} color={COLORS.textMuted} />
@@ -1066,6 +1073,7 @@ export default function TrendScreen() {
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.filterChipsRow}
+              style={isSelectionMode ? { opacity: 0.28 } : undefined}
             >
               {MOOD_FILTERS.map((mf) => {
                 const active = moodFilter === mf.key;
@@ -1103,6 +1111,7 @@ export default function TrendScreen() {
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.filterChipsRow}
+              style={isSelectionMode ? { opacity: 0.28 } : undefined}
             >
               {DATE_FILTERS.map((df) => {
                 const active = dateFilter === df.key;
@@ -1153,13 +1162,24 @@ export default function TrendScreen() {
             ) : (
               hierarchicalSections.map((periodSection) => (
                 <View key={periodSection.periodKey} style={styles.periodGroup}>
-                  <Text style={[styles.periodHeading, { color: COLORS.primaryAccent }]}>
+                  <Text
+                    style={[
+                      styles.periodHeading,
+                      { color: COLORS.primaryAccent },
+                      isSelectionMode && { opacity: 0.28 },
+                    ]}
+                  >
                     {periodSection.periodLabel.toUpperCase()}
                   </Text>
 
                   {periodSection.dateGroups.map((dg) => (
                     <View key={dg.dateKey} style={styles.dateGroup}>
-                      <View style={styles.dateRowHeader}>
+                      <View
+                        style={[
+                          styles.dateRowHeader,
+                          isSelectionMode && { opacity: 0.28 },
+                        ]}
+                      >
                         <Text style={[styles.dateTitle, { color: COLORS.textPrimary }]}>
                           {dg.dateHeading}
                         </Text>
