@@ -7,6 +7,7 @@ import {
   Animated,
   Image,
   AccessibilityInfo,
+  TextInput,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +18,7 @@ import { Feather } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
 import PressableCard from '../components/PressableCard';
+import SpringModal from '../components/SpringModal';
 import DailyProgressRow, { DailyProgressData } from '../components/DailyProgressRow';
 import {
   FIRST_TIME_GUIDE_KEY,
@@ -31,6 +33,8 @@ import {
 import { SENSITIVE_STORAGE_KEYS, getSensitiveJson } from '../utils/secureStorage';
 import { loadActiveCheckins } from '../utils/demoData';
 import { useResponsiveLayout } from '../utils/responsive';
+import { verifyAdminPin } from '../utils/adminAuth';
+import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
 
 let hasAutoCheckedTour = false;
 
@@ -197,6 +201,12 @@ export default function HomeScreen({ navigation }: any) {
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [reduceMotion, setReduceMotion] = useState(false);
   const [needsGentleSupport, setNeedsGentleSupport] = useState(false);
+  const [showAdminPinModal, setShowAdminPinModal] = useState(false);
+  const [adminPinInput, setAdminPinInput] = useState('');
+  const [adminPinError, setAdminPinError] = useState<string | null>(null);
+  const [isVerifyingPin, setIsVerifyingPin] = useState(false);
+  const logoTapCountRef = useRef(0);
+  const logoTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [progressData, setProgressData] = useState<DailyProgressData>({
     moodCompletedToday: false,
     todayMoodLabel: null,
@@ -507,6 +517,58 @@ export default function HomeScreen({ navigation }: any) {
   const topPadding = Math.max(insets.top + 12, 24);
   const bottomPadding = Math.max(insets.bottom, 12) + 118;
 
+  useEffect(() => {
+    return () => {
+      if (logoTapTimerRef.current) {
+        clearTimeout(logoTapTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSecretLogoTap = () => {
+    if (logoTapTimerRef.current) {
+      clearTimeout(logoTapTimerRef.current);
+      logoTapTimerRef.current = null;
+    }
+    logoTapCountRef.current += 1;
+    if (logoTapCountRef.current >= 5) {
+      logoTapCountRef.current = 0;
+      triggerSelectionHaptic();
+      setAdminPinInput('');
+      setAdminPinError(null);
+      setShowAdminPinModal(true);
+      return;
+    }
+    logoTapTimerRef.current = setTimeout(() => {
+      logoTapCountRef.current = 0;
+      logoTapTimerRef.current = null;
+    }, 1800);
+  };
+
+  const handleVerifyAdminPin = async () => {
+    if (isVerifyingPin) return;
+    setIsVerifyingPin(true);
+    setAdminPinError(null);
+    try {
+      const res = await verifyAdminPin(adminPinInput);
+      if (res.ok) {
+        triggerSuccessHaptic();
+        setShowAdminPinModal(false);
+        setAdminPinInput('');
+        setAdminPinError(null);
+        navigation.navigate('AdminPanel');
+      } else if (res.lockedRemainingSec) {
+        setAdminPinError(`Too many attempts. Try again in ${res.lockedRemainingSec}s.`);
+      } else {
+        setAdminPinError(
+          `Incorrect PIN (${res.attemptsLeft ?? 0} attempts left).`
+        );
+      }
+    } finally {
+      setIsVerifyingPin(false);
+    }
+  };
+
   return (
     <>
       <View style={styles.container}>
@@ -528,14 +590,19 @@ export default function HomeScreen({ navigation }: any) {
           showsVerticalScrollIndicator={false}
         >
           <Animated.View style={[styles.topHeader, getEntranceStyle(animHeader, 8)]}>
-            <View style={[styles.logoShadowWrap, !isDark && styles.logoShadowLight]}>
+            <TouchableOpacity
+              onPress={handleSecretLogoTap}
+              activeOpacity={1}
+              accessible={false}
+              style={[styles.logoShadowWrap, !isDark && styles.logoShadowLight]}
+            >
               <Image
                 source={require('../assets/Equinox Logo.png')}
                 style={styles.headerLogo}
                 resizeMode="contain"
                 accessibilityLabel="Equinox logo"
               />
-            </View>
+            </TouchableOpacity>
 
             <TouchableOpacity
               onPress={handleThemeToggle}
@@ -910,6 +977,95 @@ export default function HomeScreen({ navigation }: any) {
           </Animated.View>
         </Animated.ScrollView>
       </View>
+
+      <SpringModal
+        visible={showAdminPinModal}
+        onClose={() => {
+          setShowAdminPinModal(false);
+          setAdminPinInput('');
+          setAdminPinError(null);
+        }}
+      >
+        <Text style={[styles.modalTitle, { color: COLORS.textPrimary }]}>
+          Admin Access
+        </Text>
+        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 14 }]}>
+          Enter the 4-digit Admin PIN to unlock presenter & demo tools.
+        </Text>
+
+        <TextInput
+          style={[
+            styles.modalInput,
+            {
+              backgroundColor: COLORS.surfaceElevated,
+              borderColor: adminPinError ? COLORS.statusDanger : COLORS.border,
+              color: COLORS.textPrimary,
+              textAlign: 'center',
+              letterSpacing: 10,
+              fontSize: 20,
+              fontFamily: 'Manrope_800ExtraBold',
+            },
+          ]}
+          value={adminPinInput}
+          onChangeText={(txt) => {
+            setAdminPinInput(txt.replace(/[^\d]/g, '').slice(0, 4));
+            if (adminPinError) setAdminPinError(null);
+          }}
+          placeholder="••••"
+          placeholderTextColor={COLORS.textMuted}
+          keyboardType="number-pad"
+          secureTextEntry
+          maxLength={4}
+          autoFocus
+          returnKeyType="done"
+          onSubmitEditing={handleVerifyAdminPin}
+          accessibilityLabel="Admin PIN input"
+        />
+
+        {adminPinError && (
+          <Text
+            style={{
+              color: COLORS.statusDanger,
+              fontSize: 12.5,
+              fontFamily: 'Manrope_600SemiBold',
+              textAlign: 'center',
+              marginBottom: 12,
+            }}
+          >
+            {adminPinError}
+          </Text>
+        )}
+
+        <View style={styles.modalActions}>
+          <TouchableOpacity
+            style={[styles.modalBtnCancel, { borderColor: COLORS.border }]}
+            onPress={() => {
+              setShowAdminPinModal(false);
+              setAdminPinInput('');
+              setAdminPinError(null);
+            }}
+          >
+            <Text style={[styles.modalBtnCancelText, { color: COLORS.textPrimary }]}>
+              Cancel
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.modalBtnSave,
+              {
+                backgroundColor: COLORS.accentElectricBlue,
+                opacity: adminPinInput.length === 4 && !isVerifyingPin ? 1 : 0.6,
+              },
+            ]}
+            disabled={adminPinInput.length !== 4 || isVerifyingPin}
+            onPress={handleVerifyAdminPin}
+          >
+            <Text style={[styles.modalBtnSaveText, { color: '#FFFFFF' }]}>
+              {isVerifyingPin ? 'Verifying...' : 'Unlock'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SpringModal>
     </>
   );
 }
@@ -1138,4 +1294,32 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: 'Manrope_800ExtraBold',
   },
+  modalTitle: { fontSize: 20, fontFamily: 'Manrope_800ExtraBold', marginBottom: 10 },
+  modalDesc: { fontSize: 14, fontFamily: 'Manrope_500Medium', lineHeight: 22 },
+  modalInput: {
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    borderRadius: RADIUS.md,
+    fontSize: 16,
+    fontFamily: 'Manrope_600SemiBold',
+    borderWidth: 1,
+    marginBottom: 25,
+    marginTop: 15,
+  },
+  modalActions: { flexDirection: 'row', justifyContent: 'space-between', gap: 15 },
+  modalBtnCancel: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  modalBtnCancelText: { fontFamily: 'Manrope_700Bold', fontSize: 15 },
+  modalBtnSave: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+  },
+  modalBtnSaveText: { fontFamily: 'Manrope_700Bold', fontSize: 15 },
 });

@@ -43,7 +43,6 @@ import {
   loadActiveCheckins,
   saveActiveCheckins,
 } from '../utils/demoData';
-import { verifyAdminPin } from '../utils/adminAuth';
 import { deleteManagedPhotoFile } from '../utils/photoStorage';
 import { useResponsiveLayout } from '../utils/responsive';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
@@ -83,6 +82,7 @@ const TactilePress = ({
   style,
   reduceMotion = false,
   scaleTo = 0.975,
+  disabled = false,
   accessibilityRole = 'button',
   accessibilityLabel,
   accessibilityState,
@@ -92,6 +92,7 @@ const TactilePress = ({
   style?: any;
   reduceMotion?: boolean;
   scaleTo?: number;
+  disabled?: boolean;
   accessibilityRole?: any;
   accessibilityLabel?: string;
   accessibilityState?: any;
@@ -99,7 +100,7 @@ const TactilePress = ({
   const pressAnim = useRef(new Animated.Value(1)).current;
 
   const onPressIn = () => {
-    if (reduceMotion) return;
+    if (reduceMotion || disabled) return;
     Animated.spring(pressAnim, {
       toValue: scaleTo,
       friction: 6.5,
@@ -109,7 +110,7 @@ const TactilePress = ({
   };
 
   const onPressOut = () => {
-    if (reduceMotion) return;
+    if (reduceMotion || disabled) return;
     Animated.spring(pressAnim, {
       toValue: 1,
       friction: 5.5,
@@ -121,6 +122,7 @@ const TactilePress = ({
   return (
     <Animated.View style={{ transform: [{ scale: pressAnim }] }}>
       <TouchableOpacity
+        disabled={disabled}
         onPress={onPress}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
@@ -172,7 +174,7 @@ export default function ProfileScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
-  const { startTour, isTourActive } = useTour();
+  const { isTourActive } = useTour();
   const supportTargetRef = useTourTarget('profile-support');
 
   const [nickname, setNickname] = useState('Explorer');
@@ -188,10 +190,6 @@ export default function ProfileScreen({ navigation }: any) {
   const [draftMinute, setDraftMinute] = useState(0);
   const [draftPeriod, setDraftPeriod] = useState<'AM' | 'PM'>('PM');
   const [wellbeingPromptsEnabled, setWellbeingPromptsEnabledState] = useState(true);
-  const [showAdminPinModal, setShowAdminPinModal] = useState(false);
-  const [adminPinInput, setAdminPinInput] = useState('');
-  const [adminPinError, setAdminPinError] = useState<string | null>(null);
-  const [isVerifyingPin, setIsVerifyingPin] = useState(false);
   const [isErasing, setIsErasing] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -349,9 +347,6 @@ export default function ProfileScreen({ navigation }: any) {
       return () => {
         setIsEditing(false);
         setShowEraseWarning(false);
-        setShowAdminPinModal(false);
-        setAdminPinInput('');
-        setAdminPinError(null);
         setShowTimeModal(false);
         setShowDeleteDayModal(false);
         setSelectedDayToDelete(null);
@@ -570,37 +565,6 @@ export default function ProfileScreen({ navigation }: any) {
       showNotice('Deletion Failed', 'Could not erase all local data. Please try again.');
     } finally {
       setIsErasing(false);
-    }
-  };
-
-  const handleOpenAdminPin = () => {
-    triggerSelectionHaptic();
-    setAdminPinInput('');
-    setAdminPinError(null);
-    setShowAdminPinModal(true);
-  };
-
-  const handleVerifyAdminPin = async () => {
-    if (isVerifyingPin) return;
-    setIsVerifyingPin(true);
-    setAdminPinError(null);
-    try {
-      const res = await verifyAdminPin(adminPinInput);
-      if (res.ok) {
-        triggerSuccessHaptic();
-        setShowAdminPinModal(false);
-        setAdminPinInput('');
-        setAdminPinError(null);
-        navigation.navigate('AdminPanel');
-      } else if (res.lockedRemainingSec) {
-        setAdminPinError(`Too many attempts. Try again in ${res.lockedRemainingSec}s.`);
-      } else {
-        setAdminPinError(
-          `Incorrect PIN (${res.attemptsLeft ?? 0} attempts left).`
-        );
-      }
-    } finally {
-      setIsVerifyingPin(false);
     }
   };
 
@@ -970,39 +934,61 @@ export default function ProfileScreen({ navigation }: any) {
             <TactilePress
               reduceMotion={reduceMotion}
               scaleTo={0.985}
+              disabled={!notifsEnabled}
               style={[
                 styles.settingRowGrouped,
-                { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
+                {
+                  borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border,
+                  opacity: notifsEnabled ? 1 : 0.45,
+                },
               ]}
               onPress={openTimePicker}
               accessibilityRole="button"
+              accessibilityState={{ disabled: !notifsEnabled }}
               accessibilityLabel={'Reminder time, currently ' + formatReminderTime(reminderHour, reminderMinute)}
             >
               <View style={styles.settingTextCol}>
                 <Text
-                  style={[styles.settingTitle, { color: COLORS.textPrimary }]}
+                  style={[
+                    styles.settingTitle,
+                    { color: notifsEnabled ? COLORS.textPrimary : COLORS.textMuted },
+                  ]}
                   maxFontSizeMultiplier={1.25}
                 >
                   Reminder Time
                 </Text>
                 <Text
-                  style={[styles.settingDesc, { color: COLORS.textSecondary }]}
+                  style={[
+                    styles.settingDesc,
+                    { color: notifsEnabled ? COLORS.textSecondary : COLORS.textMuted },
+                  ]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Adjust daily reminder schedule (15-min steps).
+                  {notifsEnabled
+                    ? 'Adjust daily reminder schedule (15-min steps).'
+                    : 'Enable daily reminders above to adjust time.'}
                 </Text>
               </View>
               <View
                 style={[
                   styles.timePillBadge,
                   {
-                    backgroundColor: COLORS.amberSoft,
-                    borderColor: COLORS.amberSoftBorder,
+                    backgroundColor: notifsEnabled ? COLORS.amberSoft : COLORS.surfaceElevated,
+                    borderColor: notifsEnabled ? COLORS.amberSoftBorder : COLORS.border,
                   },
                 ]}
               >
-                <Feather name="clock" size={13} color={COLORS.accentAmber} />
-                <Text style={[styles.timePillText, { color: COLORS.accentAmber }]}>
+                <Feather
+                  name="clock"
+                  size={13}
+                  color={notifsEnabled ? COLORS.accentAmber : COLORS.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.timePillText,
+                    { color: notifsEnabled ? COLORS.accentAmber : COLORS.textMuted },
+                  ]}
+                >
                   {formatReminderTime(reminderHour, reminderMinute)}
                 </Text>
               </View>
@@ -1044,37 +1030,6 @@ export default function ProfileScreen({ navigation }: any) {
                 styles.settingRowGrouped,
                 { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
               ]}
-              onPress={() => startTour('first_time')}
-              accessibilityLabel="First-Time App Guide"
-            >
-              <View style={styles.settingTextCol}>
-                <Text
-                  style={[styles.settingTitle, { color: COLORS.textPrimary }]}
-                  maxFontSizeMultiplier={1.25}
-                >
-                  First-Time App Guide
-                </Text>
-                <Text
-                  style={[styles.settingDesc, { color: COLORS.textSecondary }]}
-                  maxFontSizeMultiplier={1.25}
-                >
-                  Interactive spotlight walkthrough of Equinox’s core tabs.
-                </Text>
-              </View>
-              <Feather
-                name="chevron-right"
-                size={20}
-                color={isDark ? COLORS.textMuted : COLORS.primaryAccent}
-              />
-            </TactilePress>
-
-            <TactilePress
-              reduceMotion={reduceMotion}
-              scaleTo={0.985}
-              style={[
-                styles.settingRowGrouped,
-                { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
-              ]}
               onPress={() => {
                 setSelectedDayToDelete(null);
                 setShowDeleteDayModal(true);
@@ -1107,10 +1062,7 @@ export default function ProfileScreen({ navigation }: any) {
             <TactilePress
               reduceMotion={reduceMotion}
               scaleTo={0.985}
-              style={[
-                styles.settingRowGrouped,
-                { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
-              ]}
+              style={[styles.settingRowGrouped, { borderBottomWidth: 0 }]}
               onPress={() => navigation.navigate('Privacy')}
               accessibilityLabel="Privacy and Data"
             >
@@ -1133,30 +1085,6 @@ export default function ProfileScreen({ navigation }: any) {
                 size={20}
                 color={isDark ? COLORS.textMuted : COLORS.primaryAccent}
               />
-            </TactilePress>
-
-            <TactilePress
-              reduceMotion={reduceMotion}
-              scaleTo={0.985}
-              style={[styles.settingRowGrouped, { borderBottomWidth: 0 }]}
-              onPress={handleOpenAdminPin}
-              accessibilityLabel="Admin and Demo Tools"
-            >
-              <View style={styles.settingTextCol}>
-                <Text
-                  style={[styles.settingTitle, { color: COLORS.textPrimary }]}
-                  maxFontSizeMultiplier={1.25}
-                >
-                  Admin & Demo Tools
-                </Text>
-                <Text
-                  style={[styles.settingDesc, { color: COLORS.textSecondary }]}
-                  maxFontSizeMultiplier={1.25}
-                >
-                  PIN-protected presenter & demo controls.
-                </Text>
-              </View>
-              <Feather name="lock" size={18} color={COLORS.accentAmber} />
             </TactilePress>
           </View>
         </Animated.View>
@@ -1526,95 +1454,6 @@ export default function ProfileScreen({ navigation }: any) {
             </TouchableOpacity>
           </View>
         </ScrollView>
-      </SpringModal>
-
-      <SpringModal
-        visible={showAdminPinModal}
-        onClose={() => {
-          setShowAdminPinModal(false);
-          setAdminPinInput('');
-          setAdminPinError(null);
-        }}
-      >
-        <Text style={[styles.modalTitle, { color: COLORS.textPrimary }]}>
-          Admin Access
-        </Text>
-        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 14 }]}>
-          Enter the 4-digit Admin PIN to unlock presenter & demo tools.
-        </Text>
-
-        <TextInput
-          style={[
-            styles.modalInput,
-            {
-              backgroundColor: COLORS.surfaceElevated,
-              borderColor: adminPinError ? COLORS.statusDanger : COLORS.border,
-              color: COLORS.textPrimary,
-              textAlign: 'center',
-              letterSpacing: 10,
-              fontSize: 20,
-              fontFamily: 'Manrope_800ExtraBold',
-            },
-          ]}
-          value={adminPinInput}
-          onChangeText={(txt) => {
-            setAdminPinInput(txt.replace(/[^\d]/g, '').slice(0, 4));
-            if (adminPinError) setAdminPinError(null);
-          }}
-          placeholder="••••"
-          placeholderTextColor={COLORS.textMuted}
-          keyboardType="number-pad"
-          secureTextEntry
-          maxLength={4}
-          autoFocus
-          returnKeyType="done"
-          onSubmitEditing={handleVerifyAdminPin}
-          accessibilityLabel="Admin PIN input"
-        />
-
-        {adminPinError && (
-          <Text
-            style={{
-              color: COLORS.statusDanger,
-              fontSize: 12.5,
-              fontFamily: 'Manrope_600SemiBold',
-              textAlign: 'center',
-              marginBottom: 12,
-            }}
-          >
-            {adminPinError}
-          </Text>
-        )}
-
-        <View style={styles.modalActions}>
-          <TouchableOpacity
-            style={[styles.modalBtnCancel, { borderColor: COLORS.border }]}
-            onPress={() => {
-              setShowAdminPinModal(false);
-              setAdminPinInput('');
-              setAdminPinError(null);
-            }}
-          >
-            <Text style={[styles.modalBtnCancelText, { color: COLORS.textPrimary }]}>
-              Cancel
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.modalBtnSave,
-              {
-                backgroundColor: COLORS.accentElectricBlue,
-                opacity: adminPinInput.length === 4 && !isVerifyingPin ? 1 : 0.6,
-              },
-            ]}
-            disabled={adminPinInput.length !== 4 || isVerifyingPin}
-            onPress={handleVerifyAdminPin}
-          >
-            <Text style={[styles.modalBtnSaveText, { color: '#FFFFFF' }]}>
-              {isVerifyingPin ? 'Verifying...' : 'Unlock'}
-            </Text>
-          </TouchableOpacity>
-        </View>
       </SpringModal>
 
       <SpringModal visible={showEraseWarning} onClose={() => setShowEraseWarning(false)}>
