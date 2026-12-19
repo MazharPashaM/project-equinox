@@ -33,9 +33,7 @@ import {
   setSensitiveItem,
 } from '../utils/secureStorage';
 import {
-  getPrivacyConsent,
   setOnboardingCompleted,
-  setPrivacyConsent,
 } from '../utils/privacyConsent';
 import {
   formatReminderTime,
@@ -195,8 +193,6 @@ export default function ProfileScreen({ navigation }: any) {
   const [draftMinute, setDraftMinute] = useState(0);
   const [draftPeriod, setDraftPeriod] = useState<'AM' | 'PM'>('PM');
   const [wellbeingPromptsEnabled, setWellbeingPromptsEnabledState] = useState(true);
-  const [telemetryConsent, setTelemetryConsent] = useState(false);
-  const [aiConsent, setAiConsent] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [isErasing, setIsErasing] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -207,7 +203,6 @@ export default function ProfileScreen({ navigation }: any) {
   const [showRestartWarning, setShowRestartWarning] = useState(false);
   const [showEraseWarning, setShowEraseWarning] = useState(false);
   const [showAdvancedSampleModal, setShowAdvancedSampleModal] = useState(false);
-  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackRating, setFeedbackRating] = useState<number>(0);
   const [feedbackCategory, setFeedbackCategory] =
@@ -291,11 +286,10 @@ export default function ProfileScreen({ navigation }: any) {
 
   const loadData = useCallback(async () => {
     try {
-      const [savedName, records, notifPrefs, consent, demo] = await Promise.all([
+      const [savedName, records, notifPrefs, demo] = await Promise.all([
         getSensitiveItem(SENSITIVE_STORAGE_KEYS.NICKNAME),
         loadActiveCheckins(),
         getNotificationPreferences(),
-        getPrivacyConsent(),
         isDemoModeActive(),
       ]);
 
@@ -308,8 +302,6 @@ export default function ProfileScreen({ navigation }: any) {
       setReminderHour(notifPrefs.reminderHour);
       setReminderMinute(notifPrefs.reminderMinute);
       setWellbeingPromptsEnabledState(notifPrefs.wellbeingPromptsEnabled);
-      setTelemetryConsent(consent.telemetryConsent);
-      setAiConsent(consent.aiSummaryConsent);
       setDemoMode(demo);
 
       applyCheckinRecordsState(Array.isArray(records) ? records : []);
@@ -365,7 +357,6 @@ export default function ProfileScreen({ navigation }: any) {
         setShowRestartWarning(false);
         setShowEraseWarning(false);
         setShowAdvancedSampleModal(false);
-        setShowPrivacyModal(false);
         setShowTimeModal(false);
         setShowDeleteDayModal(false);
         setSelectedDayToDelete(null);
@@ -474,20 +465,6 @@ export default function ProfileScreen({ navigation }: any) {
     const next = !wellbeingPromptsEnabled;
     const updated = await setWellbeingPromptsEnabled(next);
     setWellbeingPromptsEnabledState(updated.wellbeingPromptsEnabled);
-  };
-
-  const handleToggleTelemetryConsent = async () => {
-    triggerSelectionHaptic();
-    const next = !telemetryConsent;
-    const updated = await setPrivacyConsent({ telemetryConsent: next });
-    setTelemetryConsent(updated.telemetryConsent);
-  };
-
-  const handleToggleAiConsent = async () => {
-    triggerSelectionHaptic();
-    const next = !aiConsent;
-    const updated = await setPrivacyConsent({ aiSummaryConsent: next });
-    setAiConsent(updated.aiSummaryConsent);
   };
 
   const handleDeleteDayEntries = async (dayGroup: DayEntryGroup) => {
@@ -1170,7 +1147,7 @@ export default function ProfileScreen({ navigation }: any) {
                 styles.settingRowGrouped,
                 { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
               ]}
-              onPress={() => setShowPrivacyModal(true)}
+              onPress={() => navigation.navigate('Privacy')}
               accessibilityLabel="Privacy and Data"
             >
               <View style={styles.settingTextCol}>
@@ -1681,74 +1658,6 @@ export default function ProfileScreen({ navigation }: any) {
             Cancel
           </Text>
         </TouchableOpacity>
-      </SpringModal>
-
-      <SpringModal visible={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} maxWidth={380}>
-        <ScrollView showsVerticalScrollIndicator={false}>
-          <Text style={[styles.modalTitle, { color: COLORS.textPrimary }]}>Privacy & Consent</Text>
-          <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 12 }]}>
-            Equinox encrypts your nickname, mood check-ins, notes, and feedback locally on your device. Private journal notes are never uploaded by default.
-          </Text>
-          <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 14, fontSize: 12 }]}>
-            External providers: Quotes tab uses ZenQuotes & Picsum when online; optional trial telemetry/feedback uses the configured trial webhook; optional AI summaries only run if a proxy endpoint is configured and you opt in.
-          </Text>
-
-          <TouchableOpacity
-            onPress={handleToggleTelemetryConsent}
-            style={[
-              styles.dayRowItem,
-              {
-                backgroundColor: COLORS.surfaceElevated,
-                borderColor: telemetryConsent ? COLORS.primaryAccent : COLORS.border,
-              },
-            ]}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: telemetryConsent }}
-            accessibilityLabel="Optional trial telemetry consent"
-          >
-            <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={[styles.dayRowTitle, { color: COLORS.textPrimary }]}>
-                Optional Trial Telemetry
-              </Text>
-              <Text style={[styles.dayRowSub, { color: COLORS.textSecondary }]}>
-                Anonymous feature counts only (no notes or nicknames). Turning off deletes your trial ID.
-              </Text>
-            </View>
-            <AnimatedSwitch value={telemetryConsent} reduceMotion={reduceMotion} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={handleToggleAiConsent}
-            style={[
-              styles.dayRowItem,
-              {
-                backgroundColor: COLORS.surfaceElevated,
-                borderColor: aiConsent ? COLORS.primaryAccent : COLORS.border,
-                marginBottom: 16,
-              },
-            ]}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: aiConsent }}
-            accessibilityLabel="Optional external AI summaries consent"
-          >
-            <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={[styles.dayRowTitle, { color: COLORS.textPrimary }]}>
-                Optional External AI Summaries
-              </Text>
-              <Text style={[styles.dayRowSub, { color: COLORS.textSecondary }]}>
-                Off by default (uses local pattern observations). Sends only aggregate mood/tag counts when enabled.
-              </Text>
-            </View>
-            <AnimatedSwitch value={aiConsent} reduceMotion={reduceMotion} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.modalBtnFull, { backgroundColor: COLORS.accentElectricBlue }]}
-            onPress={() => setShowPrivacyModal(false)}
-          >
-            <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>Done</Text>
-          </TouchableOpacity>
-        </ScrollView>
       </SpringModal>
 
       <SpringModal visible={showEraseWarning} onClose={() => setShowEraseWarning(false)}>

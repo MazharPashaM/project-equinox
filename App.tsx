@@ -49,6 +49,7 @@ import ProfileScreen from './screens/ProfileScreen';
 import CounsellorScreen from './screens/CounsellorScreen';
 import CampusSupportScreen from './screens/CampusSupportScreen';
 import GroundingScreen from './screens/GroundingScreen';
+import PrivacyScreen from './screens/PrivacyScreen';
 import AddPhotoScreen from './screens/AddPhotoScreen';
 import CustomTabBar from './components/CustomTabBar';
 import { TourProvider, TourStep } from './context/TourContext';
@@ -164,6 +165,11 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
           <Stack.Screen
             name="Grounding"
             component={GroundingScreen}
+            options={{ animation: 'fade' }}
+          />
+          <Stack.Screen
+            name="Privacy"
+            component={PrivacyScreen}
             options={{ animation: 'fade' }}
           />
           <Stack.Screen
