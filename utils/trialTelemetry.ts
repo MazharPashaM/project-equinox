@@ -25,6 +25,9 @@ export type TrialFeedbackCategory = 'Bug' | 'UI / Layout' | 'Feature Idea' | 'Ot
 export type TrialFeedbackScreen =
   | 'General'
   | 'Home'
+  | 'Quotes'
+  | 'Trend'
+  | 'Calm Space'
   | 'Check-In'
   | 'Insights'
   | 'Breathe'

@@ -24,7 +24,6 @@ import {
   trackTrialAction,
   TrialFeedbackCategory,
   TrialFeedbackScreen,
-  TrialFeedbackSeverity,
 } from '../utils/trialTelemetry';
 import {
   SENSITIVE_STORAGE_KEYS,
@@ -203,8 +202,6 @@ export default function ProfileScreen({ navigation }: any) {
     useState<TrialFeedbackCategory>('Feature Idea');
   const [feedbackScreen, setFeedbackScreen] =
     useState<TrialFeedbackScreen>('General');
-  const [feedbackSeverity, setFeedbackSeverity] =
-    useState<TrialFeedbackSeverity>('Minor');
   const [feedbackMessage, setFeedbackMessage] = useState('');
   const [isSendingFeedback, setIsSendingFeedback] = useState(false);
   const [popupNotice, setPopupNotice] = useState<{
@@ -491,7 +488,7 @@ export default function ProfileScreen({ navigation }: any) {
     }
   };
 
-  const handleSendTrialFeedback = async () => {
+  const handleSendFeedback = async () => {
     const trimmed = feedbackMessage.trim();
     if ((trimmed.length < 3 && feedbackRating === 0) || isSendingFeedback) {
       if (trimmed.length < 3 && feedbackRating === 0) {
@@ -509,7 +506,6 @@ export default function ProfileScreen({ navigation }: any) {
         rating: feedbackRating,
         category: feedbackCategory,
         screen: feedbackScreen,
-        severity: feedbackCategory === 'Bug' ? feedbackSeverity : undefined,
         theme: isDark ? 'dark' : 'light',
         message: trimmed || '(Rating only)',
       });
@@ -523,15 +519,15 @@ export default function ProfileScreen({ navigation }: any) {
       setFeedbackRating(0);
       setFeedbackCategory('Feature Idea');
       setFeedbackScreen('General');
-      setFeedbackSeverity('Minor');
       setFeedbackMessage('');
       setShowFeedbackModal(false);
+      triggerSuccessHaptic();
 
       showNotice(
-        res.sentRemote ? 'Feedback Submitted' : 'Saved Locally Only',
+        res.sentRemote ? 'Feedback Sent' : 'Saved Locally',
         res.sentRemote
-          ? `Thank you! Your feedback was saved on this device and submitted remotely (${res.totalStored} stored locally).`
-          : `Your feedback was saved locally on this device (${res.totalStored} stored), but could not be sent remotely${res.remoteError ? ': ' + res.remoteError : '.'}`
+          ? `Thank you! Your feedback was saved and submitted (${res.totalStored} stored locally).`
+          : `Your feedback was saved locally on this device (${res.totalStored} stored)${res.remoteError ? '. Note: ' + res.remoteError : '.'}`
       );
     } catch (err: any) {
       showNotice(
@@ -540,7 +536,6 @@ export default function ProfileScreen({ navigation }: any) {
       );
     } finally {
       setIsSendingFeedback(false);
-      triggerSuccessHaptic();
     }
   };
 
@@ -860,7 +855,7 @@ export default function ProfileScreen({ navigation }: any) {
               CARD_SHADOW,
               { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
             ]}
-            accessibilityLabel="Send Trial Feedback. Share bugs, UI thoughts, or ideas."
+            accessibilityLabel="Send Feedback. Share bugs, UI thoughts, or ideas."
           >
             <GlassIcon
               name="message-square"
@@ -874,13 +869,13 @@ export default function ProfileScreen({ navigation }: any) {
                 style={[styles.toolkitTitle, { color: COLORS.textPrimary }]}
                 maxFontSizeMultiplier={1.25}
               >
-                Send Trial Feedback
+                Send Feedback
               </Text>
               <Text
                 style={[styles.toolkitDesc, { color: COLORS.textSecondary }]}
                 maxFontSizeMultiplier={1.25}
               >
-                Share bugs, UI thoughts, or feature ideas for this trial.
+                Share bugs, UI thoughts, or feature ideas.
               </Text>
             </View>
           </TactilePress>
@@ -1249,10 +1244,10 @@ export default function ProfileScreen({ navigation }: any) {
           style={{ maxHeight: 490 }}
         >
           <Text style={[styles.modalTitle, { color: COLORS.textPrimary, marginBottom: 4 }]}>
-            Send Trial Feedback
+            Send Feedback
           </Text>
           <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 16 }]}>
-            Help us polish Equinox before public release.
+            Help us improve Equinox.
           </Text>
 
           <Text style={[styles.feedbackLabel, { color: COLORS.textSecondary }]}>
@@ -1314,49 +1309,20 @@ export default function ProfileScreen({ navigation }: any) {
             )}
           </View>
 
-          {feedbackCategory === 'Bug' && (
-            <>
-              <Text style={[styles.feedbackLabel, { color: COLORS.textSecondary }]}>
-                HOW SEVERE IS IT?
-              </Text>
-              <View style={styles.feedbackChipRow}>
-                {(['Minor', 'Annoying', 'Blocker'] as TrialFeedbackSeverity[]).map((sev) => {
-                  const active = feedbackSeverity === sev;
-                  return (
-                    <TouchableOpacity
-                      key={sev}
-                      onPress={() => setFeedbackSeverity(sev)}
-                      style={[
-                        styles.feedbackChip,
-                        {
-                          backgroundColor: active
-                            ? COLORS.statusDanger
-                            : COLORS.surfaceElevated,
-                          borderColor: active ? COLORS.statusDanger : COLORS.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.feedbackChipText,
-                          { color: active ? '#FFFFFF' : COLORS.textSecondary },
-                        ]}
-                      >
-                        {sev}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </>
-          )}
-
           <Text style={[styles.feedbackLabel, { color: COLORS.textSecondary }]}>
             WHICH SCREEN?
           </Text>
           <View style={styles.feedbackChipRow}>
             {(
-              ['General', 'Home', 'Check-In', 'Insights', 'Breathe', 'Profile'] as TrialFeedbackScreen[]
+              [
+                'General',
+                'Home',
+                'Quotes',
+                'Trend',
+                'Calm Space',
+                'Check-In',
+                'Profile',
+              ] as TrialFeedbackScreen[]
             ).map((scr) => {
               const active = feedbackScreen === scr;
               return (
@@ -1436,17 +1402,17 @@ export default function ProfileScreen({ navigation }: any) {
                 {
                   backgroundColor: COLORS.accentElectricBlue,
                   opacity:
-                    (feedbackMessage.trim().length === 0 && feedbackRating === 0) ||
+                    (feedbackMessage.trim().length < 3 && feedbackRating === 0) ||
                     isSendingFeedback
                       ? 0.55
                       : 1,
                 },
               ]}
               disabled={
-                (feedbackMessage.trim().length === 0 && feedbackRating === 0) ||
+                (feedbackMessage.trim().length < 3 && feedbackRating === 0) ||
                 isSendingFeedback
               }
-              onPress={handleSendTrialFeedback}
+              onPress={handleSendFeedback}
             >
               <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>
                 {isSendingFeedback ? 'Sending...' : 'Send'}

@@ -107,10 +107,10 @@ const FIRST_TIME_STEPS: TourStep[] = [
     id: 'tab_profile',
     targetKey: 'tab-Profile',
     screen: 'Trend',
-    badge: '6 OF 6 · PROFILE & TRIAL',
+    badge: '6 OF 6 · PROFILE & SETTINGS',
     title: 'Visit Profile & Controls',
     description:
-      'Press Profile to load sample trends, delete a day’s entries, or send trial feedback.',
+      'Press Profile to manage daily reminders, delete a day’s entries, or send feedback.',
     actionHint: 'Press Profile tab to finish',
     shape: 'rect',
     padding: 4,

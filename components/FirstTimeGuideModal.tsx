@@ -47,16 +47,16 @@ const SLIDES: GuideSlide[] = [
     badge: '3 OF 4 · DATA CONTROLS',
     title: 'Manage or Delete a Day’s Entries',
     description:
-      'From Profile, you can delete a specific day’s data entries without wiping everything, restart onboarding, or use "Erase all app data" for a full reset.',
-    tip: 'Open Profile → Delete a Day’s Entries whenever you want to remove test entries for a single date.',
+      'From Profile, you can delete a specific day’s data entries without wiping everything, or use "Erase all app data" for a full reset.',
+    tip: 'Open Profile → Delete a Day’s Entries whenever you want to remove entries for a single date.',
   },
   {
     icon: 'message-square',
     accentType: 'amber',
-    badge: '4 OF 4 · TRIAL FEEDBACK',
+    badge: '4 OF 4 · FEEDBACK',
     title: 'Please Share Your Feedback',
     description:
-      'As you test Equinox, open Profile → Send Trial Feedback to rate your experience, pick a category or screen, and share bugs, UI notes, or ideas.',
+      'Open Profile → Send Feedback to rate your experience, pick a category or screen, and share bugs, UI notes, or ideas.',
     tip: 'Even a quick star rating and one-line note helps improve the next build.',
   },
 ];
