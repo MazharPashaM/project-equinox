@@ -136,6 +136,57 @@
   </tr>
 </table>
 
+### 7. Dedicated Emergency Support
+<table>
+  <tr>
+    <td width="35%" align="center">
+      <img src="Screenshots/07-emergency-support.png" width="240" alt="Emergency Support Screen" />
+    </td>
+    <td valign="top">
+      <strong>Quick, calm help when you need someone to reach out to.</strong>
+      <br /><br />
+      <ul>
+        <li><strong>Standalone Animated Screen:</strong> Smooth per-component entrance and exit animations instead of a cramped pop-up.</li>
+        <li><strong>WhatsApp & Direct Call Support:</strong> Reach out to trusted contacts or campus/helpline resources in one tap.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+### 8. Privacy & Data Controls
+<table>
+  <tr>
+    <td width="35%" align="center">
+      <img src="Screenshots/08-privacy.png" width="240" alt="Privacy and Data Screen" />
+    </td>
+    <td valign="top">
+      <strong>Your personal space stays personal.</strong>
+      <br /><br />
+      <ul>
+        <li><strong>AES-256-GCM Local Encryption:</strong> Nickname, mood records, notes, photos, and feedback are encrypted on-device using <code>expo-secure-store</code>.</li>
+        <li><strong>Granular Opt-In Controls & Full Erase:</strong> Toggle optional telemetry or AI summaries independently, or wipe all local data anytime with <strong>Delete My Data</strong>.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+### 9. Refined Light Mode
+<table>
+  <tr>
+    <td width="35%" align="center">
+      <img src="Screenshots/09-light-mode.png" width="240" alt="Refined Light Mode Screen" />
+    </td>
+    <td valign="top">
+      <strong>Balanced, airy light theme crafted to match dark mode.</strong>
+      <br /><br />
+      <ul>
+        <li><strong>Adaptive Ambient Gradient & Shadows:</strong> Soft daylight surfaces, tuned card elevation, and balanced amber/electric-blue accents.</li>
+        <li><strong>Instant Theme Toggle:</strong> Switch seamlessly between Dark and Light modes from the Home or Profile screen.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## 📥 How to Install (Android)
