@@ -137,6 +137,7 @@ const PeriodPill = ({
 const CompactRecordCard = ({
   record,
   isSelected,
+  isDimmed = false,
   onPress,
   onLongPress,
   COLORS,
@@ -146,6 +147,7 @@ const CompactRecordCard = ({
 }: {
   record: EquinoxRecord;
   isSelected: boolean;
+  isDimmed?: boolean;
   onPress: (rec: EquinoxRecord) => void;
   onLongPress: (rec: EquinoxRecord) => void;
   COLORS: any;
@@ -190,7 +192,7 @@ const CompactRecordCard = ({
   const previewTags = [...record.feelings, ...record.activities].slice(0, 3);
 
   return (
-    <Animated.View style={{ transform: [{ scale: pressScale }] }}>
+    <Animated.View style={{ opacity: isDimmed ? 0.35 : 1, transform: [{ scale: pressScale }] }}>
       <TouchableOpacity
         activeOpacity={0.86}
         onPressIn={handlePressIn}
@@ -710,6 +712,62 @@ export default function TrendScreen() {
           pointerEvents="none"
         />
 
+        {/* Floating top selection action bar (always visible at top of current screen) */}
+        {isSelectionMode && (
+          <View
+            style={[
+              styles.floatingSelectionBar,
+              CARD_SHADOW,
+              {
+                top: Math.max(insets.top + 8, 28),
+                left: horizontalPadding,
+                right: horizontalPadding,
+                backgroundColor: COLORS.surfaceCard,
+                borderColor: COLORS.border,
+              },
+            ]}
+          >
+            <TouchableOpacity
+              onPress={() => {
+                configureSmoothLayout(reduceMotion, 180);
+                setSelectedForDelete([]);
+              }}
+              style={styles.floatingSelBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel selection"
+            >
+              <Text style={[styles.selectionAction, { color: COLORS.primaryAccent }]}>
+                Cancel
+              </Text>
+            </TouchableOpacity>
+
+            <Text style={[styles.floatingSelCount, { color: COLORS.textPrimary }]}>
+              {selectedForDelete.length} Selected
+            </Text>
+
+            <TouchableOpacity
+              onPress={() => setShowBulkDeleteConfirm(true)}
+              style={[
+                styles.floatingDeletePill,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(255, 116, 125, 0.16)'
+                    : 'rgba(230, 57, 70, 0.10)',
+                  borderColor: COLORS.statusDanger,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Delete ${selectedForDelete.length} selected entries`}
+            >
+              <Feather name="trash-2" size={14} color={COLORS.statusDanger} />
+              <Text style={[styles.selectionAction, { color: COLORS.statusDanger }]}>
+                Delete
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {isLoading ? (
           <TrendScreenSkeleton topPadding={topPadding} />
         ) : (
@@ -731,24 +789,13 @@ export default function TrendScreen() {
             style={{ flex: 1, transform: [{ translateX: slideAnim }] }}
           >
             {/* Header */}
-            <Animated.View style={[styles.headerRow, getEntranceStyle(animHeader, 10)]}>
-            {isSelectionMode ? (
-              <View style={styles.selectionBar}>
-                <TouchableOpacity onPress={() => setSelectedForDelete([])}>
-                  <Text style={[styles.selectionAction, { color: COLORS.primaryAccent }]}>
-                    Cancel
-                  </Text>
-                </TouchableOpacity>
-                <Text style={[styles.headerTitle, { color: COLORS.textPrimary }]}>
-                  {selectedForDelete.length} Selected
-                </Text>
-                <TouchableOpacity onPress={() => setShowBulkDeleteConfirm(true)}>
-                  <Text style={[styles.selectionAction, { color: COLORS.statusDanger }]}>
-                    Delete
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
+            <Animated.View
+              style={[
+                styles.headerRow,
+                getEntranceStyle(animHeader, 10),
+                isSelectionMode && { opacity: 0.35 },
+              ]}
+            >
               <Text
                 style={[styles.headerTitle, { color: COLORS.textPrimary }]}
                 accessibilityRole="header"
@@ -756,11 +803,12 @@ export default function TrendScreen() {
               >
                 Insights
               </Text>
-            )}
-          </Animated.View>
+            </Animated.View>
 
           {/* Compact Overview Strip */}
-          <Animated.View style={getEntranceStyle(animOverview, 12)}>
+          <Animated.View
+            style={[getEntranceStyle(animOverview, 12), isSelectionMode && { opacity: 0.35 }]}
+          >
             <Animated.View
               style={[
                 styles.overviewCard,
@@ -811,7 +859,9 @@ export default function TrendScreen() {
           </Animated.View>
 
           {/* Period Pills + Mood Over Time + Mood Distribution */}
-          <Animated.View style={getEntranceStyle(animChart, 14)}>
+          <Animated.View
+            style={[getEntranceStyle(animChart, 14), isSelectionMode && { opacity: 0.35 }]}
+          >
             <View style={styles.periodRow}>
               {ANALYTICS_PERIODS.map((p) => {
                 const active = analyticsPeriod === p.key;
@@ -922,7 +972,9 @@ export default function TrendScreen() {
           </Animated.View>
 
           {/* Pattern Observations */}
-          <Animated.View style={getEntranceStyle(animAi, 12)}>
+          <Animated.View
+            style={[getEntranceStyle(animAi, 12), isSelectionMode && { opacity: 0.35 }]}
+          >
             <Animated.View
               style={[
                 styles.card,
@@ -1111,29 +1163,36 @@ export default function TrendScreen() {
                         </Text>
                       </View>
 
-                      {dg.records.map((rec) => (
-                        <CompactRecordCard
-                          key={rec.id}
-                          record={rec}
-                          isSelected={selectedForDelete.includes(rec.id)}
-                          onPress={(r) =>
-                            isSelectionMode
-                              ? setSelectedForDelete((prev) =>
-                                  prev.includes(r.id)
-                                    ? prev.filter((id) => id !== r.id)
-                                    : [...prev, r.id]
-                                )
-                              : setActiveRecordId(r.id)
-                          }
-                          onLongPress={(r) => {
-                            if (!isSelectionMode) setSelectedForDelete([r.id]);
-                          }}
-                          COLORS={COLORS}
-                          CARD_SHADOW={CARD_SHADOW}
-                          isDark={isDark}
-                          reduceMotion={reduceMotion}
-                        />
-                      ))}
+                      {dg.records.map((rec) => {
+                        const recSelected = selectedForDelete.includes(rec.id);
+                        return (
+                          <CompactRecordCard
+                            key={rec.id}
+                            record={rec}
+                            isSelected={recSelected}
+                            isDimmed={isSelectionMode && !recSelected}
+                            onPress={(r) =>
+                              isSelectionMode
+                                ? setSelectedForDelete((prev) =>
+                                    prev.includes(r.id)
+                                      ? prev.filter((id) => id !== r.id)
+                                      : [...prev, r.id]
+                                  )
+                                : setActiveRecordId(r.id)
+                            }
+                            onLongPress={(r) => {
+                              if (!isSelectionMode) {
+                                configureSmoothLayout(reduceMotion, 180);
+                                setSelectedForDelete([r.id]);
+                              }
+                            }}
+                            COLORS={COLORS}
+                            CARD_SHADOW={CARD_SHADOW}
+                            isDark={isDark}
+                            reduceMotion={reduceMotion}
+                          />
+                        );
+                      })}
                     </View>
                   ))}
                 </View>
@@ -1241,12 +1300,35 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: 20 },
   headerRow: { marginBottom: 18 },
   headerTitle: { fontSize: 34, fontFamily: 'Manrope_800ExtraBold' },
-  selectionBar: {
+  floatingSelectionBar: {
+    position: 'absolute',
+    zIndex: 30,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
   },
-  selectionAction: { fontSize: 15, fontFamily: 'Manrope_700Bold' },
+  floatingSelBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  },
+  floatingSelCount: {
+    fontSize: 16,
+    fontFamily: 'Manrope_800ExtraBold',
+  },
+  floatingDeletePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
+  selectionAction: { fontSize: 14, fontFamily: 'Manrope_700Bold' },
   overviewCard: {
     flexDirection: 'row',
     borderRadius: RADIUS.lg,
