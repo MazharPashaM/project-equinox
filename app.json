@@ -41,7 +41,8 @@
           "backgroundColor": "#071039"
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-sharing"
     ],
     "extra": {
       "eas": {

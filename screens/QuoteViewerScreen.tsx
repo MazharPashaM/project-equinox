@@ -8,6 +8,10 @@ import {
   Image,
   useWindowDimensions,
   AccessibilityInfo,
+  Pressable,
+  Share,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,11 +19,30 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { Feather } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import * as Sharing from 'expo-sharing';
+import * as Clipboard from 'expo-clipboard';
+import { captureRef } from 'react-native-view-shot';
 import { RADIUS, SHADOWS, useTheme } from '../theme';
 import { QuoteViewerSkeleton } from '../components/Skeleton';
 import { globalNavDirection } from '../components/CustomTabBar';
 
 const DAILY_QUOTES_READ_KEY = 'equinox_daily_quotes_read';
+
+const toUnicodeBold = (text: string): string =>
+  Array.from(text)
+    .map((char) => {
+      const code = char.codePointAt(0);
+      if (code === undefined) return char;
+      if (code >= 0x41 && code <= 0x5a) return String.fromCodePoint(code + 0x1d3bf);
+      if (code >= 0x61 && code <= 0x7a) return String.fromCodePoint(code + 0x1d3b9);
+      if (code >= 0x30 && code <= 0x39) return String.fromCodePoint(code + 0x1d79e);
+      return char;
+    })
+    .join('');
+
+const formatShareMessage = (quote: string, author: string): string =>
+  `${toUnicodeBold(quote)}\n~ ${author}\n\nShared from Equinox app`;
 
 const getLocalDateKey = () => {
   const now = new Date();
@@ -60,8 +83,12 @@ export default function QuoteViewerScreen() {
   const [listHeight, setListHeight] = useState(height);
   const [dailyReadCount, setDailyReadCount] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [activeQuoteIndex, setActiveQuoteIndex] = useState(0);
+  const [shareMenuVisible, setShareMenuVisible] = useState(false);
+  const [isCapturingCard, setIsCapturingCard] = useState(false);
 
   const flatListRef = useRef<FlatList>(null);
+  const shareCardRef = useRef<React.ComponentRef<typeof View>>(null);
   const quotesCountRef = useRef(0);
   const seenQuoteIdsRef = useRef<Set<string>>(new Set());
   const currentDayKeyRef = useRef<string>(getLocalDateKey());
@@ -75,6 +102,8 @@ export default function QuoteViewerScreen() {
   const pillTranslateY = useRef(new Animated.Value(0)).current;
   const pillScale = useRef(new Animated.Value(1)).current;
   const pillOpacity = useRef(new Animated.Value(1)).current;
+  const shareBtnScale = useRef(new Animated.Value(1)).current;
+  const menuAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     quotesCountRef.current = quotes.length;
@@ -172,6 +201,9 @@ export default function QuoteViewerScreen() {
       if (flatListRef.current && quotesCountRef.current > 0) {
         flatListRef.current.scrollToOffset({ offset: 0, animated: false });
       }
+      setActiveQuoteIndex(0);
+      setShareMenuVisible(false);
+      menuAnim.setValue(0);
 
       if (reduceMotion) {
         screenSlide.setValue(0);
@@ -239,6 +271,7 @@ export default function QuoteViewerScreen() {
       pillTranslateY,
       pillScale,
       pillOpacity,
+      menuAnim,
     ])
   );
 
@@ -253,6 +286,9 @@ export default function QuoteViewerScreen() {
       }
 
       const currentId = viewableItems[0].item.id;
+      if (typeof viewableItems[0].index === 'number') {
+        setActiveQuoteIndex(viewableItems[0].index);
+      }
 
       if (!seenQuoteIdsRef.current.has(currentId)) {
         seenQuoteIdsRef.current.add(currentId);
@@ -272,6 +308,116 @@ export default function QuoteViewerScreen() {
 
   const topOverlayPadding = Math.max(insets.top + 16, 36);
   const pillBottomOffset = Math.max(insets.bottom, 12) + 88;
+  const activeQuote = quotes[activeQuoteIndex] ?? quotes[0];
+
+  const openShareMenu = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setShareMenuVisible(true);
+    if (reduceMotion) {
+      menuAnim.setValue(1);
+      return;
+    }
+    menuAnim.setValue(0);
+    Animated.spring(menuAnim, {
+      toValue: 1,
+      friction: 8.5,
+      tension: 85,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeShareMenu = (onClosed?: () => void) => {
+    if (!shareMenuVisible) {
+      onClosed?.();
+      return;
+    }
+    if (reduceMotion) {
+      menuAnim.setValue(0);
+      setShareMenuVisible(false);
+      onClosed?.();
+      return;
+    }
+    Animated.timing(menuAnim, {
+      toValue: 0,
+      duration: 160,
+      useNativeDriver: true,
+    }).start(() => {
+      setShareMenuVisible(false);
+      onClosed?.();
+    });
+  };
+
+  const handleSharePressIn = () => {
+    if (reduceMotion) return;
+    Animated.spring(shareBtnScale, {
+      toValue: 0.92,
+      friction: 8,
+      tension: 120,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handleSharePressOut = () => {
+    if (reduceMotion) return;
+    Animated.spring(shareBtnScale, {
+      toValue: 1,
+      friction: 7,
+      tension: 90,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handleShareText = () => {
+    if (!activeQuote) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const message = formatShareMessage(activeQuote.quote, activeQuote.author);
+    closeShareMenu(() => {
+      Share.share({ message }).catch((err) => {
+        console.warn('Share text failed:', err);
+      });
+    });
+  };
+
+  const handleShareCard = async () => {
+    if (!activeQuote || !shareCardRef.current || isCapturingCard) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setIsCapturingCard(true);
+    try {
+      const message = formatShareMessage(activeQuote.quote, activeQuote.author);
+      try {
+        await Clipboard.setStringAsync(message);
+      } catch (clipErr) {
+        console.warn('Clipboard copy failed:', clipErr);
+      }
+
+      const uri = await captureRef(shareCardRef, {
+        format: 'png',
+        quality: 1,
+        result: 'tmpfile',
+      });
+
+      const sharingAvailable = await Sharing.isAvailableAsync();
+      closeShareMenu(async () => {
+        try {
+          if (sharingAvailable) {
+            await Sharing.shareAsync(uri, {
+              mimeType: 'image/png',
+              dialogTitle: 'Share Quote Card',
+            });
+          } else {
+            await Share.share({ message });
+          }
+        } catch (shareErr) {
+          console.warn('Share card failed:', shareErr);
+        }
+      });
+    } catch (error) {
+      console.warn('Capture quote card failed:', error);
+      Alert.alert('Share Unavailable', 'Could not create the quote image right now.');
+    } finally {
+      setIsCapturingCard(false);
+    }
+  };
 
   const renderQuote = ({ item }: { item: any }) => (
     <View
@@ -456,6 +602,275 @@ export default function QuoteViewerScreen() {
               </LinearGradient>
             </BlurView>
           </Animated.View>
+
+          {activeQuote && (
+            <Animated.View
+              style={[
+                styles.shareButtonWrapper,
+                {
+                  top: topOverlayPadding - 10,
+                  shadowColor: isDark ? '#000000' : COLORS.cardShadowColor,
+                  shadowOpacity: isDark ? 0.35 : 0.14,
+                  opacity: pillOpacity,
+                  transform: [
+                    { translateY: pillTranslateY },
+                    { scale: Animated.multiply(pillScale, shareBtnScale) },
+                  ],
+                },
+              ]}
+            >
+              <Pressable
+                onPress={() => (shareMenuVisible ? closeShareMenu() : openShareMenu())}
+                onPressIn={handleSharePressIn}
+                onPressOut={handleSharePressOut}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Share quote"
+                accessibilityState={{ expanded: shareMenuVisible }}
+              >
+                <BlurView
+                  intensity={isDark ? 38 : 60}
+                  tint={isDark ? 'dark' : 'light'}
+                  style={[
+                    styles.shareButtonBlur,
+                    {
+                      borderColor: isDark
+                        ? 'rgba(255, 255, 255, 0.22)'
+                        : 'rgba(255, 255, 255, 0.85)',
+                    },
+                  ]}
+                >
+                  <LinearGradient
+                    colors={
+                      isDark
+                        ? ['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0.04)']
+                        : ['rgba(255, 255, 255, 0.85)', 'rgba(238, 244, 255, 0.58)']
+                    }
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.shareButtonGlassContent}
+                  >
+                    <Feather
+                      name={shareMenuVisible ? 'x' : 'share-2'}
+                      size={16}
+                      color={COLORS.accentAmber}
+                    />
+                  </LinearGradient>
+                </BlurView>
+              </Pressable>
+            </Animated.View>
+          )}
+
+          {shareMenuVisible && (
+            <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                onPress={() => closeShareMenu()}
+                accessibilityLabel="Close share menu"
+              />
+              <Animated.View
+                style={[
+                  styles.shareMenuShadow,
+                  {
+                    top: topOverlayPadding + 38,
+                    shadowColor: isDark ? '#000000' : COLORS.cardShadowColor,
+                    shadowOpacity: isDark ? 0.42 : 0.16,
+                    opacity: menuAnim,
+                    transform: [
+                      {
+                        translateY: menuAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [-8, 0],
+                        }),
+                      },
+                      {
+                        scale: menuAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.94, 1],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <BlurView
+                  intensity={isDark ? 48 : 70}
+                  tint={isDark ? 'dark' : 'light'}
+                  style={[
+                    styles.shareMenuBlur,
+                    {
+                      borderColor: isDark
+                        ? 'rgba(255, 255, 255, 0.22)'
+                        : 'rgba(255, 255, 255, 0.9)',
+                    },
+                  ]}
+                >
+                  <LinearGradient
+                    colors={
+                      isDark
+                        ? ['rgba(20, 32, 82, 0.86)', 'rgba(10, 19, 58, 0.78)']
+                        : ['rgba(255, 255, 255, 0.92)', 'rgba(238, 244, 255, 0.82)']
+                    }
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.shareMenuGlassContent}
+                  >
+                    <Pressable
+                      onPress={handleShareCard}
+                      disabled={isCapturingCard}
+                      style={({ pressed }) => [
+                        styles.shareMenuItem,
+                        pressed && {
+                          backgroundColor: isDark
+                            ? 'rgba(255, 255, 255, 0.08)'
+                            : 'rgba(8, 126, 245, 0.06)',
+                        },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Share quote card image"
+                    >
+                      <View
+                        style={[
+                          styles.shareMenuIconBadge,
+                          { backgroundColor: COLORS.amberSoft },
+                        ]}
+                      >
+                        {isCapturingCard ? (
+                          <ActivityIndicator size="small" color={COLORS.accentAmber} />
+                        ) : (
+                          <Feather name="image" size={14} color={COLORS.accentAmber} />
+                        )}
+                      </View>
+                      <View style={styles.shareMenuTextCol}>
+                        <Text
+                          style={[
+                            styles.shareMenuTitle,
+                            { color: isDark ? '#FFFFFF' : COLORS.textPrimary },
+                          ]}
+                        >
+                          {isCapturingCard ? 'Preparing Card…' : 'Share Quote Card'}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.shareMenuSubtitle,
+                            {
+                              color: isDark
+                                ? 'rgba(255, 255, 255, 0.65)'
+                                : COLORS.textSecondary,
+                            },
+                          ]}
+                        >
+                          Image + copies bold text
+                        </Text>
+                      </View>
+                    </Pressable>
+
+                    <View
+                      style={[
+                        styles.shareMenuDivider,
+                        {
+                          backgroundColor: isDark
+                            ? 'rgba(255, 255, 255, 0.12)'
+                            : 'rgba(8, 126, 245, 0.12)',
+                        },
+                      ]}
+                    />
+
+                    <Pressable
+                      onPress={handleShareText}
+                      style={({ pressed }) => [
+                        styles.shareMenuItem,
+                        pressed && {
+                          backgroundColor: isDark
+                            ? 'rgba(255, 255, 255, 0.08)'
+                            : 'rgba(8, 126, 245, 0.06)',
+                        },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Share quote as text"
+                    >
+                      <View
+                        style={[
+                          styles.shareMenuIconBadge,
+                          {
+                            backgroundColor: isDark
+                              ? 'rgba(8, 126, 245, 0.2)'
+                              : 'rgba(8, 126, 245, 0.12)',
+                          },
+                        ]}
+                      >
+                        <Feather name="type" size={14} color={COLORS.primaryAccent} />
+                      </View>
+                      <View style={styles.shareMenuTextCol}>
+                        <Text
+                          style={[
+                            styles.shareMenuTitle,
+                            { color: isDark ? '#FFFFFF' : COLORS.textPrimary },
+                          ]}
+                        >
+                          Share Quote Text
+                        </Text>
+                        <Text
+                          style={[
+                            styles.shareMenuSubtitle,
+                            {
+                              color: isDark
+                                ? 'rgba(255, 255, 255, 0.65)'
+                                : COLORS.textSecondary,
+                            },
+                          ]}
+                        >
+                          Unicode bold + author
+                        </Text>
+                      </View>
+                    </Pressable>
+                  </LinearGradient>
+                </BlurView>
+              </Animated.View>
+            </View>
+          )}
+
+          {activeQuote && (
+            <View
+              ref={shareCardRef}
+              collapsable={false}
+              pointerEvents="none"
+              style={styles.offscreenShareCard}
+            >
+              <Image
+                source={{ uri: activeQuote.image }}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+              />
+              <View
+                style={[
+                  styles.offscreenShareOverlay,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(7, 16, 57, 0.56)'
+                      : 'rgba(244, 248, 255, 0.78)',
+                  },
+                ]}
+              >
+                <Text style={[styles.shareCardQuoteMark, { color: COLORS.accentAmber }]}>
+                  “
+                </Text>
+                <Text
+                  style={[
+                    styles.shareCardQuoteText,
+                    { color: isDark ? '#FFFFFF' : COLORS.textPrimary },
+                  ]}
+                  numberOfLines={4}
+                  adjustsFontSizeToFit
+                >
+                  {activeQuote.quote}
+                </Text>
+                <Text style={[styles.shareCardAuthorText, { color: COLORS.primaryAccent }]}>
+                  — {activeQuote.author.toUpperCase()} —
+                </Text>
+              </View>
+            </View>
+          )}
         </>
       )}
     </Animated.View>
@@ -538,5 +953,106 @@ const styles = StyleSheet.create({
   pillCount: {
     fontSize: 14,
     fontFamily: 'Manrope_800ExtraBold',
+  },
+  shareButtonWrapper: {
+    position: 'absolute',
+    left: 28,
+    borderRadius: 20,
+    zIndex: 25,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  shareButtonBlur: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1,
+  },
+  shareButtonGlassContent: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  shareMenuShadow: {
+    position: 'absolute',
+    left: 28,
+    width: 224,
+    borderRadius: RADIUS.lg,
+    zIndex: 30,
+    shadowOffset: { width: 0, height: 12 },
+    shadowRadius: 22,
+    elevation: 14,
+  },
+  shareMenuBlur: {
+    borderRadius: RADIUS.lg,
+    overflow: 'hidden',
+    borderWidth: 1,
+  },
+  shareMenuGlassContent: {
+    paddingVertical: 6,
+  },
+  shareMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  shareMenuIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  shareMenuTextCol: {
+    flex: 1,
+  },
+  shareMenuTitle: {
+    fontSize: 13,
+    fontFamily: 'Manrope_700Bold',
+  },
+  shareMenuSubtitle: {
+    fontSize: 11,
+    fontFamily: 'Manrope_500Medium',
+    marginTop: 1,
+  },
+  shareMenuDivider: {
+    height: 1,
+    marginHorizontal: 12,
+  },
+  offscreenShareCard: {
+    position: 'absolute',
+    left: -9999,
+    top: 0,
+    width: 400,
+    height: 225,
+    overflow: 'hidden',
+  },
+  offscreenShareOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    paddingVertical: 22,
+  },
+  shareCardQuoteMark: {
+    fontSize: 44,
+    lineHeight: 44,
+    fontFamily: 'Manrope_800ExtraBold',
+    marginBottom: -8,
+    marginLeft: -2,
+  },
+  shareCardQuoteText: {
+    fontSize: 20,
+    lineHeight: 27,
+    fontFamily: 'Manrope_700Bold',
+    marginBottom: 14,
+  },
+  shareCardAuthorText: {
+    fontSize: 11,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 1.6,
   },
 });
