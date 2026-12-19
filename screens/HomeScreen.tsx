@@ -32,6 +32,8 @@ import { SENSITIVE_STORAGE_KEYS, getSensitiveJson } from '../utils/secureStorage
 import { loadActiveCheckins } from '../utils/demoData';
 import { useResponsiveLayout } from '../utils/responsive';
 
+let hasAutoCheckedTour = false;
+
 const QUOTES = [
   'Peace comes from within. Do not seek it without.',
   "You don't have to control your thoughts. You just have to stop letting them control you.",
@@ -234,6 +236,8 @@ export default function HomeScreen({ navigation }: any) {
   }, []);
 
   useEffect(() => {
+    if (hasAutoCheckedTour) return;
+    hasAutoCheckedTour = true;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     Promise.all([

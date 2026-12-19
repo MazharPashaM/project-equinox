@@ -257,7 +257,6 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
       try {
         if (tourId === 'first_time') {
           await AsyncStorage.setItem(FIRST_TIME_GUIDE_KEY, 'true');
-          await AsyncStorage.setItem(WHATS_NEW_TOUR_KEY, 'true');
           trackTrialAction('first_time_guide_closed', {
             stepReached: reachedStep,
             completedAll,
@@ -351,6 +350,9 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
     (tourId: TourId) => {
       const initialSteps = tourId === 'first_time' ? FIRST_TIME_STEPS : WHATS_NEW_STEPS;
       const firstScreen = initialSteps[0]?.screen;
+      const keyToMark =
+        tourId === 'first_time' ? FIRST_TIME_GUIDE_KEY : WHATS_NEW_TOUR_KEY;
+      AsyncStorage.setItem(keyToMark, 'true').catch(() => {});
       setTargetRect(null);
       setStepIndex(0);
       setActiveTour(tourId);
@@ -371,6 +373,15 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
       setTargetRect(null);
       setStepIndex(0);
       persistTourCompletion(finishedTour, true, steps.length);
+      if (finishedTour === 'first_time') {
+        AsyncStorage.getItem(WHATS_NEW_TOUR_KEY)
+          .then((seenWhatsNew) => {
+            if (!seenWhatsNew) {
+              startTour('whats_new');
+            }
+          })
+          .catch(() => {});
+      }
       return;
     }
     const nextStep = steps[nextIdx];
@@ -379,7 +390,7 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
     if (nextStep && (nextStep.screen === 'CheckIn' || currentStep?.screen === 'CheckIn')) {
       onNavigateToScreen?.(nextStep.screen);
     }
-  }, [activeTour, stepIndex, steps, persistTourCompletion, onNavigateToScreen]);
+  }, [activeTour, stepIndex, steps, persistTourCompletion, startTour, onNavigateToScreen]);
 
   const skipTour = useCallback(() => {
     if (!activeTour) return;
