@@ -40,8 +40,10 @@ import {
   setPrivacyConsent,
 } from '../utils/privacyConsent';
 import {
+  formatReminderTime,
   getNotificationPreferences,
   setDailyRemindersEnabled,
+  setReminderTime,
   setWellbeingPromptsEnabled,
 } from '../utils/notificationService';
 import {
@@ -194,6 +196,12 @@ export default function ProfileScreen({ navigation }: any) {
   const [selectedDayToDelete, setSelectedDayToDelete] = useState<DayEntryGroup | null>(null);
   const [showDeleteDayModal, setShowDeleteDayModal] = useState(false);
   const [notifsEnabled, setNotifsEnabled] = useState(false);
+  const [reminderHour, setReminderHour] = useState(20);
+  const [reminderMinute, setReminderMinute] = useState(0);
+  const [showTimeModal, setShowTimeModal] = useState(false);
+  const [draftHour12, setDraftHour12] = useState(8);
+  const [draftMinute, setDraftMinute] = useState(0);
+  const [draftPeriod, setDraftPeriod] = useState<'AM' | 'PM'>('PM');
   const [wellbeingPromptsEnabled, setWellbeingPromptsEnabledState] = useState(true);
   const [telemetryConsent, setTelemetryConsent] = useState(false);
   const [aiConsent, setAiConsent] = useState(false);
@@ -308,6 +316,8 @@ export default function ProfileScreen({ navigation }: any) {
       }
 
       setNotifsEnabled(notifPrefs.dailyRemindersEnabled);
+      setReminderHour(notifPrefs.reminderHour);
+      setReminderMinute(notifPrefs.reminderMinute);
       setWellbeingPromptsEnabledState(notifPrefs.wellbeingPromptsEnabled);
       setTelemetryConsent(consent.telemetryConsent);
       setAiConsent(consent.aiSummaryConsent);
@@ -369,6 +379,7 @@ export default function ProfileScreen({ navigation }: any) {
         setShowEraseWarning(false);
         setShowAdvancedSampleModal(false);
         setShowPrivacyModal(false);
+        setShowTimeModal(false);
         setShowDeleteDayModal(false);
         setSelectedDayToDelete(null);
         setShowFeedbackModal(false);
@@ -441,6 +452,33 @@ export default function ProfileScreen({ navigation }: any) {
     if (result.errorMessage) {
       showNotice('Notifications', result.errorMessage);
       return;
+    }
+  };
+
+  const openTimePicker = () => {
+    triggerSelectionHaptic();
+    const period: 'AM' | 'PM' = reminderHour >= 12 ? 'PM' : 'AM';
+    const hour12 = reminderHour % 12 === 0 ? 12 : reminderHour % 12;
+    const snappedMin = (Math.round(reminderMinute / 15) * 15) % 60;
+    setDraftHour12(hour12);
+    setDraftMinute(snappedMin);
+    setDraftPeriod(period);
+    setShowTimeModal(true);
+  };
+
+  const handleSaveReminderTime = async () => {
+    triggerSelectionHaptic();
+    const hour24 = (draftHour12 % 12) + (draftPeriod === 'PM' ? 12 : 0);
+    const result = await setReminderTime(hour24, draftMinute);
+    setReminderHour(result.prefs.reminderHour);
+    setReminderMinute(result.prefs.reminderMinute);
+    setShowTimeModal(false);
+    trackTrialAction('notification_time_updated', {
+      hour: result.prefs.reminderHour,
+      minute: result.prefs.reminderMinute,
+    });
+    if (result.errorMessage) {
+      showNotice('Notifications', result.errorMessage);
     }
   };
 
@@ -977,10 +1015,53 @@ export default function ProfileScreen({ navigation }: any) {
                   style={[styles.settingDesc, { color: COLORS.textSecondary }]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Optional evening reminder (8:00 PM).
+                  {notifsEnabled
+                    ? 'Mood, breathing & quotes · ' + formatReminderTime(reminderHour, reminderMinute)
+                    : 'Off · Set for ' + formatReminderTime(reminderHour, reminderMinute)}
                 </Text>
               </View>
               <AnimatedSwitch value={notifsEnabled} reduceMotion={reduceMotion} />
+            </TactilePress>
+
+            <TactilePress
+              reduceMotion={reduceMotion}
+              scaleTo={0.985}
+              style={[
+                styles.settingRowGrouped,
+                { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
+              ]}
+              onPress={openTimePicker}
+              accessibilityRole="button"
+              accessibilityLabel={'Reminder time, currently ' + formatReminderTime(reminderHour, reminderMinute)}
+            >
+              <View style={styles.settingTextCol}>
+                <Text
+                  style={[styles.settingTitle, { color: COLORS.textPrimary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Reminder Time
+                </Text>
+                <Text
+                  style={[styles.settingDesc, { color: COLORS.textSecondary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Adjust daily reminder schedule (15-min steps).
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.timePillBadge,
+                  {
+                    backgroundColor: COLORS.amberSoft,
+                    borderColor: COLORS.amberSoftBorder,
+                  },
+                ]}
+              >
+                <Feather name="clock" size={13} color={COLORS.accentAmber} />
+                <Text style={[styles.timePillText, { color: COLORS.accentAmber }]}>
+                  {formatReminderTime(reminderHour, reminderMinute)}
+                </Text>
+              </View>
             </TactilePress>
 
             <TactilePress
@@ -1807,6 +1888,209 @@ export default function ProfileScreen({ navigation }: any) {
       </SpringModal>
 
       <SpringModal
+        visible={showTimeModal}
+        onClose={() => setShowTimeModal(false)}
+      >
+        <Text style={[styles.modalTitle, { color: COLORS.textPrimary }]}>
+          Reminder Time
+        </Text>
+        <Text style={[styles.modalDesc, { color: COLORS.textSecondary, marginBottom: 14 }]}>
+          Pick when Equinox sends your daily mood, breathing, or quote reminder.
+        </Text>
+
+        <View
+          style={[
+            styles.timePreviewBox,
+            {
+              backgroundColor: COLORS.amberSoft,
+              borderColor: COLORS.amberSoftBorder,
+            },
+          ]}
+        >
+          <Feather name="bell" size={16} color={COLORS.accentAmber} />
+          <Text style={[styles.timePreviewText, { color: COLORS.accentAmber }]}>
+            {formatReminderTime(
+              (draftHour12 % 12) + (draftPeriod === 'PM' ? 12 : 0),
+              draftMinute
+            )}
+          </Text>
+        </View>
+
+        <View style={styles.presetTimeRow}>
+          {[
+            { label: '9:00 AM', hour12: 9, minute: 0, period: 'AM' as const },
+            { label: '1:00 PM', hour12: 1, minute: 0, period: 'PM' as const },
+            { label: '8:00 PM', hour12: 8, minute: 0, period: 'PM' as const },
+            { label: '9:30 PM', hour12: 9, minute: 30, period: 'PM' as const },
+          ].map((preset) => {
+            const active =
+              draftHour12 === preset.hour12 &&
+              draftMinute === preset.minute &&
+              draftPeriod === preset.period;
+            return (
+              <TouchableOpacity
+                key={preset.label}
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setDraftHour12(preset.hour12);
+                  setDraftMinute(preset.minute);
+                  setDraftPeriod(preset.period);
+                }}
+                style={[
+                  styles.presetTimeChip,
+                  {
+                    backgroundColor: active ? COLORS.accentSoft : COLORS.surfaceElevated,
+                    borderColor: active ? COLORS.primaryAccent : COLORS.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.presetTimeChipText,
+                    { color: active ? COLORS.primaryAccent : COLORS.textSecondary },
+                  ]}
+                >
+                  {preset.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={styles.timeStepperSection}>
+          <View style={styles.timeControlCol}>
+            <Text style={[styles.timeControlLabel, { color: COLORS.textSecondary }]}>
+              Hour
+            </Text>
+            <View style={styles.hourStepperRow}>
+              <TouchableOpacity
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setDraftHour12((prev) => (prev === 1 ? 12 : prev - 1));
+                }}
+                style={[
+                  styles.stepperBtn,
+                  { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.border },
+                ]}
+                accessibilityLabel="Decrease hour"
+              >
+                <Feather name="minus" size={16} color={COLORS.textPrimary} />
+              </TouchableOpacity>
+              <Text style={[styles.stepperValue, { color: COLORS.textPrimary }]}>
+                {draftHour12}
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setDraftHour12((prev) => (prev === 12 ? 1 : prev + 1));
+                }}
+                style={[
+                  styles.stepperBtn,
+                  { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.border },
+                ]}
+                accessibilityLabel="Increase hour"
+              >
+                <Feather name="plus" size={16} color={COLORS.textPrimary} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.timeControlCol}>
+            <Text style={[styles.timeControlLabel, { color: COLORS.textSecondary }]}>
+              AM / PM
+            </Text>
+            <View style={styles.periodToggleRow}>
+              {(['AM', 'PM'] as const).map((period) => {
+                const active = draftPeriod === period;
+                return (
+                  <TouchableOpacity
+                    key={period}
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setDraftPeriod(period);
+                    }}
+                    style={[
+                      styles.periodBtn,
+                      {
+                        backgroundColor: active
+                          ? COLORS.accentElectricBlue
+                          : COLORS.surfaceElevated,
+                        borderColor: active ? COLORS.accentElectricBlue : COLORS.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.periodBtnText,
+                        { color: active ? '#FFFFFF' : COLORS.textPrimary },
+                      ]}
+                    >
+                      {period}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+
+        <Text style={[styles.timeControlLabel, { color: COLORS.textSecondary, marginBottom: 8 }]}>
+          Minute (15-min steps)
+        </Text>
+        <View style={styles.minuteGrid}>
+          {[0, 15, 30, 45].map((minVal) => {
+            const active = draftMinute === minVal;
+            return (
+              <TouchableOpacity
+                key={minVal}
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setDraftMinute(minVal);
+                }}
+                style={[
+                  styles.minutePill,
+                  {
+                    backgroundColor: active
+                      ? COLORS.accentElectricBlue
+                      : COLORS.surfaceElevated,
+                    borderColor: active ? COLORS.accentElectricBlue : COLORS.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.minutePillText,
+                    { color: active ? '#FFFFFF' : COLORS.textPrimary },
+                  ]}
+                >
+                  :{String(minVal).padStart(2, '0')}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={styles.modalActions}>
+          <TouchableOpacity
+            style={[styles.modalBtnCancel, { borderColor: COLORS.border }]}
+            onPress={() => setShowTimeModal(false)}
+          >
+            <Text style={[styles.modalBtnCancelText, { color: COLORS.textPrimary }]}>
+              Cancel
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.modalBtnSave, { backgroundColor: COLORS.accentElectricBlue }]}
+            onPress={handleSaveReminderTime}
+          >
+            <Text style={[styles.modalBtnSaveText, { color: '#FFFFFF' }]}>
+              Save Time
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SpringModal>
+
+      <SpringModal
         visible={popupNotice.visible}
         onClose={() => setPopupNotice((prev) => ({ ...prev, visible: false }))}
       >
@@ -2046,5 +2330,117 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
+  },
+  timePillBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
+  timePillText: {
+    fontSize: 12,
+    fontFamily: 'Manrope_700Bold',
+  },
+  timePreviewBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  timePreviewText: {
+    fontSize: 22,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 0.4,
+  },
+  presetTimeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
+  },
+  presetTimeChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
+  presetTimeChipText: {
+    fontSize: 12,
+    fontFamily: 'Manrope_600SemiBold',
+  },
+  timeStepperSection: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 14,
+  },
+  timeControlCol: {
+    flex: 1,
+  },
+  timeControlLabel: {
+    fontSize: 11,
+    fontFamily: 'Manrope_700Bold',
+    textTransform: 'uppercase',
+    letterSpacing: 0.7,
+    marginBottom: 6,
+  },
+  hourStepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  stepperBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  stepperValue: {
+    fontSize: 18,
+    fontFamily: 'Manrope_800ExtraBold',
+    minWidth: 28,
+    textAlign: 'center',
+  },
+  periodToggleRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  periodBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  periodBtnText: {
+    fontSize: 13,
+    fontFamily: 'Manrope_700Bold',
+  },
+  minuteGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 20,
+  },
+  minutePill: {
+    flex: 1,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  minutePillText: {
+    fontSize: 13,
+    fontFamily: 'Manrope_700Bold',
   },
 });

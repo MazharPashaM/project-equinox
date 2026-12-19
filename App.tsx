@@ -2,6 +2,7 @@ import { trackTrialAction } from './utils/trialTelemetry';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { StatusBar, AppState, Appearance } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
   NavigationContainer,
@@ -88,6 +89,21 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
     },
     [navigationRef]
   );
+
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const targetScreen = response.notification.request.content.data?.targetScreen;
+      if (!navigationRef.isReady() || typeof targetScreen !== 'string') return;
+      if (targetScreen === 'CheckIn' || targetScreen === 'Breathe' || targetScreen === 'Counsellor') {
+        navigationRef.navigate(targetScreen);
+      } else if (targetScreen === 'QuoteViewer') {
+        navigationRef.navigate('MainTabs', { screen: 'QuoteViewer' });
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [navigationRef]);
 
   const navigationTheme = useMemo(() => {
     const baseTheme = isDark ? DarkTheme : DefaultTheme;

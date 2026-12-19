@@ -1,8 +1,77 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 
 const NOTIF_PREFS_KEY = 'equinox_notif_prefs_v1';
 const LEGACY_NOTIFS_KEY = 'equinox_notifs_enabled';
+const DAILY_CHANNEL_ID = 'daily-checkin';
+const SUPPORT_CHANNEL_ID = 'wellbeing-support';
+
+export type ReminderTargetScreen = 'CheckIn' | 'Breathe' | 'QuoteViewer' | 'Counsellor';
+
+interface ReminderPrompt {
+  category: 'checkin' | 'breathe' | 'quotes';
+  targetScreen: ReminderTargetScreen;
+  title: string;
+  body: string;
+}
+
+const REMINDER_PROMPTS: ReminderPrompt[] = [
+  {
+    category: 'checkin',
+    targetScreen: 'CheckIn',
+    title: 'Quick Mood Check-In',
+    body: 'How are you feeling right now? Log a quick check-in.',
+  },
+  {
+    category: 'breathe',
+    targetScreen: 'Breathe',
+    title: 'Time to Breathe',
+    body: 'Take 60 quiet seconds to reset with guided breathing.',
+  },
+  {
+    category: 'quotes',
+    targetScreen: 'QuoteViewer',
+    title: 'Today’s Mindful Quote',
+    body: 'Open Equinox for a fresh quote to ground your day.',
+  },
+  {
+    category: 'checkin',
+    targetScreen: 'CheckIn',
+    title: 'Pause & Reflect',
+    body: 'Take 30 seconds to check in with your mood today.',
+  },
+  {
+    category: 'breathe',
+    targetScreen: 'Breathe',
+    title: 'Slow Down for a Minute',
+    body: 'A short breathing session can help clear your mind.',
+  },
+  {
+    category: 'quotes',
+    targetScreen: 'QuoteViewer',
+    title: 'A Thought for Today',
+    body: 'Swipe through today’s reflections in Quotes.',
+  },
+  {
+    category: 'checkin',
+    targetScreen: 'CheckIn',
+    title: 'Track Your Day',
+    body: 'Notice what shaped your mood today in Equinox.',
+  },
+  {
+    category: 'breathe',
+    targetScreen: 'Breathe',
+    title: 'Catch Your Breath',
+    body: 'Step away for a calm breathing break in Equinox.',
+  },
+  {
+    category: 'quotes',
+    targetScreen: 'QuoteViewer',
+    title: 'Daily Inspiration',
+    body: 'Read a calming quote and save your favorite.',
+  },
+];
 
 export interface NotificationPreferences {
   dailyRemindersEnabled: boolean;
@@ -10,6 +79,8 @@ export interface NotificationPreferences {
   reminderHour: number;
   reminderMinute: number;
   scheduledReminderId: string | null;
+  lastPromptIndex?: number;
+  lastPromptDate?: string | null;
 }
 
 const DEFAULT_PREFS: NotificationPreferences = {
@@ -18,9 +89,36 @@ const DEFAULT_PREFS: NotificationPreferences = {
   reminderHour: 20,
   reminderMinute: 0,
   scheduledReminderId: null,
+  lastPromptIndex: -1,
+  lastPromptDate: null,
 };
 
 let handlerConfigured = false;
+let channelsConfigured = false;
+
+const getLocalDateKey = () => {
+  const now = new Date();
+  return (
+    now.getFullYear() +
+    '-' +
+    String(now.getMonth() + 1).padStart(2, '0') +
+    '-' +
+    String(now.getDate()).padStart(2, '0')
+  );
+};
+
+export function formatReminderTime(hour24: number, minute: number): string {
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const minStr = String(minute).padStart(2, '0');
+  return `${hour12}:${minStr} ${period}`;
+}
+
+function getNextPrompt(lastIndex: number): { index: number; prompt: ReminderPrompt } {
+  const safeLast = Number.isInteger(lastIndex) ? lastIndex : -1;
+  const nextIndex = (safeLast + 1) % REMINDER_PROMPTS.length;
+  return { index: nextIndex, prompt: REMINDER_PROMPTS[nextIndex] };
+}
 
 export function configureNotificationHandler(): void {
   if (handlerConfigured) return;
@@ -40,6 +138,27 @@ export function configureNotificationHandler(): void {
   }
 }
 
+async function ensureAndroidChannels(): Promise<void> {
+  if (channelsConfigured || Platform.OS !== 'android') return;
+  channelsConfigured = true;
+  try {
+    if (typeof Notifications.setNotificationChannelAsync === 'function') {
+      await Notifications.setNotificationChannelAsync(DAILY_CHANNEL_ID, {
+        name: 'Daily Check-In & Mindful Reminders',
+        importance: 3,
+        sound: null,
+      });
+      await Notifications.setNotificationChannelAsync(SUPPORT_CHANNEL_ID, {
+        name: 'Wellbeing Support Prompts',
+        importance: 3,
+        sound: null,
+      });
+    }
+  } catch {
+    // Ignore on unsupported environments
+  }
+}
+
 export async function getNotificationPreferences(): Promise<NotificationPreferences> {
   try {
     const raw = await AsyncStorage.getItem(NOTIF_PREFS_KEY);
@@ -56,6 +175,10 @@ export async function getNotificationPreferences(): Promise<NotificationPreferen
           typeof parsed?.scheduledReminderId === 'string'
             ? parsed.scheduledReminderId
             : null,
+        lastPromptIndex:
+          typeof parsed?.lastPromptIndex === 'number' ? parsed.lastPromptIndex : -1,
+        lastPromptDate:
+          typeof parsed?.lastPromptDate === 'string' ? parsed.lastPromptDate : null,
       };
     }
 
@@ -114,6 +237,47 @@ export async function cancelAllReminders(): Promise<void> {
   }
 }
 
+async function scheduleSingleDailyReminder(
+  prefs: NotificationPreferences
+): Promise<{
+  scheduledId: string | null;
+  promptIndex: number;
+  errorMessage?: string;
+}> {
+  await ensureAndroidChannels();
+  await cancelAllReminders();
+
+  const { index: promptIndex, prompt } = getNextPrompt(prefs.lastPromptIndex ?? -1);
+
+  try {
+    const scheduledId = await Notifications.scheduleNotificationAsync({
+      content: {
+        title: prompt.title,
+        body: prompt.body,
+        sound: false,
+        data: {
+          targetScreen: prompt.targetScreen,
+          reminderHour: prefs.reminderHour,
+          reminderMinute: prefs.reminderMinute,
+        },
+        ...(Platform.OS === 'android' ? { channelId: DAILY_CHANNEL_ID } : {}),
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour: prefs.reminderHour,
+        minute: prefs.reminderMinute,
+      },
+    });
+    return { scheduledId, promptIndex };
+  } catch {
+    return {
+      scheduledId: null,
+      promptIndex: prefs.lastPromptIndex ?? -1,
+      errorMessage: 'Could not schedule reminder on this device.',
+    };
+  }
+}
+
 export async function setDailyRemindersEnabled(enabled: boolean): Promise<{
   prefs: NotificationPreferences;
   permissionGranted: boolean;
@@ -149,28 +313,13 @@ export async function setDailyRemindersEnabled(enabled: boolean): Promise<{
     };
   }
 
-  // Prevent duplicate scheduling by canceling previous scheduled notifications first
-  await cancelAllReminders();
-
-  let scheduledId: string | null = null;
-  try {
-    scheduledId = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: 'Evening Check-In',
-        body: 'Take a quiet moment to log how your day felt in Equinox.',
-        sound: false,
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: current.reminderHour,
-        minute: current.reminderMinute,
-      },
-    });
-  } catch {
+  const { scheduledId, promptIndex, errorMessage } =
+    await scheduleSingleDailyReminder(current);
+  if (errorMessage) {
     return {
       prefs: current,
       permissionGranted: true,
-      errorMessage: 'Could not schedule reminder on this device.',
+      errorMessage,
     };
   }
 
@@ -178,9 +327,51 @@ export async function setDailyRemindersEnabled(enabled: boolean): Promise<{
     ...current,
     dailyRemindersEnabled: true,
     scheduledReminderId: scheduledId,
+    lastPromptIndex: promptIndex,
+    lastPromptDate: getLocalDateKey(),
   };
   await saveNotificationPreferences(updated);
   return { prefs: updated, permissionGranted: true };
+}
+
+export async function setReminderTime(
+  hour: number,
+  minute: number
+): Promise<{
+  prefs: NotificationPreferences;
+  errorMessage?: string;
+}> {
+  configureNotificationHandler();
+  const normalizedHour = ((Math.floor(hour) % 24) + 24) % 24;
+  const normalizedMinute = ((Math.floor(minute) % 60) + 60) % 60;
+  const current = await getNotificationPreferences();
+
+  const updatedBase: NotificationPreferences = {
+    ...current,
+    reminderHour: normalizedHour,
+    reminderMinute: normalizedMinute,
+  };
+
+  if (!updatedBase.dailyRemindersEnabled) {
+    await saveNotificationPreferences(updatedBase);
+    return { prefs: updatedBase };
+  }
+
+  const { scheduledId, promptIndex, errorMessage } =
+    await scheduleSingleDailyReminder(updatedBase);
+  if (errorMessage) {
+    await saveNotificationPreferences(updatedBase);
+    return { prefs: updatedBase, errorMessage };
+  }
+
+  const updated: NotificationPreferences = {
+    ...updatedBase,
+    scheduledReminderId: scheduledId,
+    lastPromptIndex: promptIndex,
+    lastPromptDate: getLocalDateKey(),
+  };
+  await saveNotificationPreferences(updated);
+  return { prefs: updated };
 }
 
 export async function setWellbeingPromptsEnabled(
@@ -197,7 +388,8 @@ export async function setWellbeingPromptsEnabled(
 
 /**
  * Reconciles scheduled OS notifications on app startup / foreground transitions.
- * Ensures disabled reminders stay canceled and enabled reminders aren't duplicated.
+ * Ensures disabled reminders stay canceled, enabled reminders aren't duplicated,
+ * and rotates to a fresh unique reminder each new day.
  */
 export async function syncNotificationSchedule(): Promise<void> {
   const prefs = await getNotificationPreferences();
@@ -219,7 +411,20 @@ export async function syncNotificationSchedule(): Promise<void> {
     }
 
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    if (scheduled.length !== 1) {
+    const todayKey = getLocalDateKey();
+    const firstTrigger = scheduled[0]?.trigger as
+      | { hour?: number; minute?: number }
+      | undefined;
+    const timeMismatch =
+      firstTrigger &&
+      typeof firstTrigger.hour === 'number' &&
+      typeof firstTrigger.minute === 'number' &&
+      (firstTrigger.hour !== prefs.reminderHour ||
+        firstTrigger.minute !== prefs.reminderMinute);
+    const shouldRotateForNewDay =
+      Boolean(prefs.lastPromptDate) && prefs.lastPromptDate !== todayKey;
+
+    if (scheduled.length !== 1 || timeMismatch || shouldRotateForNewDay) {
       await setDailyRemindersEnabled(true);
     }
   } catch {
@@ -237,11 +442,14 @@ export async function sendWellbeingSupportNotificationIfAllowed(): Promise<boole
     if (!perm.granted && perm.status !== 'granted') return false;
 
     configureNotificationHandler();
+    await ensureAndroidChannels();
     await Notifications.scheduleNotificationAsync({
       content: {
         title: 'A gentle check-in from Equinox',
         body: 'You have logged a few heavier days recently. Support resources and breathing exercises are available whenever you need them.',
         sound: false,
+        data: { targetScreen: 'Counsellor' as ReminderTargetScreen },
+        ...(Platform.OS === 'android' ? { channelId: SUPPORT_CHANNEL_ID } : {}),
       },
       trigger: null,
     });
