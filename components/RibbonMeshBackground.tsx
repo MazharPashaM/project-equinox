@@ -38,7 +38,7 @@ export default function RibbonMeshBackground() {
 
     driftA.value = withRepeat(
       withTiming(1, {
-        duration: 8500,
+        duration: 13500,
         easing: Easing.inOut(Easing.sin),
       }),
       -1,
@@ -47,7 +47,7 @@ export default function RibbonMeshBackground() {
 
     driftB.value = withRepeat(
       withTiming(1, {
-        duration: 11000,
+        duration: 17000,
         easing: Easing.inOut(Easing.sin),
       }),
       -1,
@@ -57,17 +57,19 @@ export default function RibbonMeshBackground() {
 
   const orb1Style = useAnimatedStyle(() => ({
     transform: [
-      { translateX: (driftA.value - 0.5) * 96 },
-      { translateY: (driftB.value - 0.5) * 76 },
-      { scale: 0.98 + driftA.value * 0.1 },
+      { translateX: (driftA.value - 0.5) * 68 },
+      { translateY: (driftB.value - 0.5) * 52 },
+      { rotate: `${(driftA.value - 0.5) * 9}deg` },
+      { scale: 0.99 + driftA.value * 0.06 },
     ],
   }));
 
   const orb2Style = useAnimatedStyle(() => ({
     transform: [
-      { translateX: (0.5 - driftB.value) * 102 },
-      { translateY: (driftA.value - 0.5) * 82 },
-      { scale: 1.06 - driftB.value * 0.08 },
+      { translateX: (0.5 - driftB.value) * 74 },
+      { translateY: (driftA.value - 0.5) * 58 },
+      { rotate: `${(0.5 - driftB.value) * 8}deg` },
+      { scale: 1.05 - driftB.value * 0.06 },
     ],
   }));
 
@@ -119,7 +121,7 @@ export default function RibbonMeshBackground() {
         <Rect x="0" y="0" width="100" height="100" fill="url(#meshBase)" />
       </Svg>
 
-      {/* Oversized Layer 1: Top-left Halo + Center Sky */}
+      {/* Oversized Layer 1: Diagonal Halo Wave Lobes + Sky Crest */}
       <Animated.View style={[styles.oversizedLayer, orb1Style]}>
         <Svg
           width="100%"
@@ -128,14 +130,20 @@ export default function RibbonMeshBackground() {
           preserveAspectRatio="xMidYMid slice"
         >
           <Defs>
-            <RadialGradient id="haloBlob" cx="30%" cy="28%" r="34%">
+            <RadialGradient id="haloBlob" cx="26%" cy="22%" r="32%">
               <Stop offset="0%" stopColor={palette.haloColor} stopOpacity={String(palette.haloPeak)} />
               <Stop offset="28%" stopColor={palette.haloColor} stopOpacity={String(palette.haloPeak * 0.62)} />
               <Stop offset="58%" stopColor={palette.haloColor} stopOpacity={String(palette.haloPeak * 0.22)} />
               <Stop offset="82%" stopColor={palette.haloColor} stopOpacity={String(palette.haloPeak * 0.05)} />
               <Stop offset="100%" stopColor={palette.haloColor} stopOpacity="0" />
             </RadialGradient>
-            <RadialGradient id="skyBlob" cx="52%" cy="54%" r="38%">
+            <RadialGradient id="haloWave2" cx="46%" cy="30%" r="28%">
+              <Stop offset="0%" stopColor={palette.haloColor} stopOpacity={String(palette.haloPeak * 0.72)} />
+              <Stop offset="35%" stopColor={palette.haloColor} stopOpacity={String(palette.haloPeak * 0.36)} />
+              <Stop offset="70%" stopColor={palette.haloColor} stopOpacity={String(palette.haloPeak * 0.1)} />
+              <Stop offset="100%" stopColor={palette.haloColor} stopOpacity="0" />
+            </RadialGradient>
+            <RadialGradient id="skyBlob" cx="44%" cy="56%" r="36%">
               <Stop offset="0%" stopColor={palette.skyColor} stopOpacity={String(palette.skyPeak)} />
               <Stop offset="30%" stopColor={palette.skyColor} stopOpacity={String(palette.skyPeak * 0.65)} />
               <Stop offset="60%" stopColor={palette.skyColor} stopOpacity={String(palette.skyPeak * 0.25)} />
@@ -144,11 +152,12 @@ export default function RibbonMeshBackground() {
             </RadialGradient>
           </Defs>
           <Rect x="0" y="0" width="100" height="100" fill="url(#haloBlob)" />
+          <Rect x="0" y="0" width="100" height="100" fill="url(#haloWave2)" />
           <Rect x="0" y="0" width="100" height="100" fill="url(#skyBlob)" />
         </Svg>
       </Animated.View>
 
-      {/* Oversized Layer 2: Upper-mid Lapis + Bottom-right Midnight/Indigo */}
+      {/* Oversized Layer 2: Diagonal Lapis Wave + Bottom-right Midnight */}
       <Animated.View style={[styles.oversizedLayer, orb2Style]}>
         <Svg
           width="100%"
@@ -157,14 +166,20 @@ export default function RibbonMeshBackground() {
           preserveAspectRatio="xMidYMid slice"
         >
           <Defs>
-            <RadialGradient id="lapisBlob" cx="46%" cy="32%" r="36%">
+            <RadialGradient id="lapisBlob" cx="56%" cy="38%" r="34%">
               <Stop offset="0%" stopColor={palette.lapisColor} stopOpacity={String(palette.lapisPeak)} />
               <Stop offset="30%" stopColor={palette.lapisColor} stopOpacity={String(palette.lapisPeak * 0.64)} />
               <Stop offset="60%" stopColor={palette.lapisColor} stopOpacity={String(palette.lapisPeak * 0.24)} />
               <Stop offset="85%" stopColor={palette.lapisColor} stopOpacity={String(palette.lapisPeak * 0.05)} />
               <Stop offset="100%" stopColor={palette.lapisColor} stopOpacity="0" />
             </RadialGradient>
-            <RadialGradient id="midnightBlob" cx="68%" cy="72%" r="38%">
+            <RadialGradient id="lapisWave2" cx="34%" cy="62%" r="32%">
+              <Stop offset="0%" stopColor={palette.lapisColor} stopOpacity={String(palette.lapisPeak * 0.78)} />
+              <Stop offset="35%" stopColor={palette.lapisColor} stopOpacity={String(palette.lapisPeak * 0.38)} />
+              <Stop offset="70%" stopColor={palette.lapisColor} stopOpacity={String(palette.lapisPeak * 0.1)} />
+              <Stop offset="100%" stopColor={palette.lapisColor} stopOpacity="0" />
+            </RadialGradient>
+            <RadialGradient id="midnightBlob" cx="72%" cy="74%" r="40%">
               <Stop offset="0%" stopColor={palette.midnightColor} stopOpacity={String(palette.midnightPeak)} />
               <Stop offset="30%" stopColor={palette.midnightColor} stopOpacity={String(palette.midnightPeak * 0.64)} />
               <Stop offset="60%" stopColor={palette.midnightColor} stopOpacity={String(palette.midnightPeak * 0.24)} />
@@ -173,6 +188,7 @@ export default function RibbonMeshBackground() {
             </RadialGradient>
           </Defs>
           <Rect x="0" y="0" width="100" height="100" fill="url(#lapisBlob)" />
+          <Rect x="0" y="0" width="100" height="100" fill="url(#lapisWave2)" />
           <Rect x="0" y="0" width="100" height="100" fill="url(#midnightBlob)" />
         </Svg>
       </Animated.View>
@@ -186,9 +202,9 @@ const styles = StyleSheet.create({
   },
   oversizedLayer: {
     position: 'absolute',
-    top: '-30%',
-    left: '-30%',
-    width: '160%',
-    height: '160%',
+    top: '-40%',
+    left: '-40%',
+    width: '180%',
+    height: '180%',
   },
 });
