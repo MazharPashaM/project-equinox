@@ -24,20 +24,7 @@
 
 ---
 
-## ✨ What's New in v2.0
-
-* **Calm Space (Breathing & Mindful Focus):** Guided breathing with inhale/exhale soundscapes, continuous Mindful Focus mode, and smooth morphing transitions.
-* **Interactive Trend Graph:** Smooth left-to-right line animation, real-time pinch-to-zoom & pan, point-aligned X-axis labels, `7d`/`30d` views, and long-press day deletion with a dimmed backdrop.
-* **Share Quote Cards:** Tap the glass Share button on any quote to share an auto-cropped Quote Card image (with the Equinox logo) or Unicode-bold text to WhatsApp and other messengers.
-* **Smart Daily Reminders:** Custom reminder time picker (15-minute steps, disabled when reminders are off) plus 4 daily wellness nudges (`6 AM`, `1 PM`, `7 PM`, `10 PM`).
-* **Dedicated Emergency Support & Privacy Screens:** Smoothly animated standalone screens with WhatsApp/call support, local **AES-256-GCM** encryption (`expo-secure-store` master key), and one-tap **Delete My Data**.
-* **Interactive Spotlight Guides:** Guided walkthroughs for first-time users and new v2 features.
-* **Refined Dark & Light Themes:** Animated ambient gradient background, balanced amber accents, cascading entrance animations, and simplified **Send Feedback**.
-* **In-App Auto-Updater:** Automatically checks GitHub Releases on launch, downloads the `.apk` inside the app with a live progress bar, and launches the Android installer without leaving Equinox.
-
----
-
-## 📖 App Walkthrough & How to Use
+## 📖 App Walkthrough & What's New in v2.0 (Screenwise)
 
 ### 1. Home Screen
 <table>
@@ -48,11 +35,12 @@
     <td valign="top">
       <strong>Your daily wellbeing hub at a glance.</strong>
       <br /><br />
-      <ol>
-        <li>Start immediately—no account or sign-up required.</li>
-        <li>Track your <strong>Daily Progress</strong> (mood check-ins, Calm Space sessions, and current streak) against the animated ambient gradient backdrop.</li>
-        <li>Tap the <strong>sun/moon icon</strong> (top right) to switch between refined Dark and Light themes, or jump directly into <strong>Insights</strong>, <strong>Calm Space</strong>, <strong>Quotes</strong>, or a new <strong>Check-In</strong> (<code>+</code>).</li>
-      </ol>
+      <ul>
+        <li><strong>Animated Ambient Gradient & Balanced Themes:</strong> Smooth moving gradient backdrop with refined Dark & Light themes and balanced amber accents.</li>
+        <li><strong>Cascading Entrance & Count-Up Stats:</strong> Staggered card entrances with animated numbers for today's mood check-in, Calm Space sessions, and streak.</li>
+        <li><strong>Floating Tab Bar & Morphing <code>+</code> Button:</strong> Smoothly animates between tabs and morphs into an <code>×</code> quick-action menu.</li>
+        <li><strong>Interactive Spotlight Guides & In-App Updater:</strong> Guided first-time / What's New tours plus automatic GitHub APK update pop-ups on launch.</li>
+      </ul>
     </td>
   </tr>
 </table>
@@ -66,12 +54,12 @@
     <td valign="top">
       <strong>Log how you feel in seconds—fully encrypted on your device.</strong>
       <br /><br />
-      <ol>
-        <li>Slide to pick your current mood state with live animated feedback.</li>
-        <li>Tag emotion feelings and <strong>stress causes</strong> (exams, deadlines, sleep, workload) to uncover what affects you most.</li>
-        <li>Add an optional reflection note or photo, then save locally with AES-256-GCM encryption.</li>
-      </ol>
-      <em>Tip: Checking in around the same time each evening builds the clearest weekly trend line.</em>
+      <ul>
+        <li><strong>Expressive Mood Slider:</strong> Smooth 5-level mood scale with live animated face expressions.</li>
+        <li><strong>Emotion & Stress-Cause Tags:</strong> Tag feelings and triggers (exams, deadlines, sleep, workload) to spot patterns over time.</li>
+        <li><strong>Reflection & Private Photo Attachment:</strong> Add an optional reflection note or photo stored privately inside app storage.</li>
+        <li><strong>AES-256-GCM Local Encryption:</strong> Every entry, note, and nickname is encrypted with a hardware-backed key via <code>expo-secure-store</code>.</li>
+      </ul>
     </td>
   </tr>
 </table>
@@ -83,13 +71,13 @@
       <img src="Screenshots/03-trends.png" width="240" alt="Trends Screen" />
     </td>
     <td valign="top">
-      <strong>Explore your patterns with real-time pinch & zoom.</strong>
+      <strong>Explore your wellbeing patterns in real time.</strong>
       <br /><br />
-      Switch to the <strong>Trend</strong> tab to inspect your history:
       <ul>
-        <li><strong>Interactive Mood Chart:</strong> Smooth animated line chart with real-time pinch-to-zoom, pan, point-aligned X-axis labels, and <code>7d</code> / <code>30d</code> views.</li>
-        <li><strong>Top Stress Triggers & Distribution:</strong> Visual breakdown of your most frequent mood levels and stress tags.</li>
-        <li><strong>Manage Records:</strong> Long-press any day entry to highlight and delete that day's records cleanly.</li>
+        <li><strong>Animated Line Chart:</strong> Left-to-right line reveal with point-scale animation, defaulting to your latest entries.</li>
+        <li><strong>Real-Time Pinch-to-Zoom & Pan:</strong> Pinch to compress or zoom into any period with point-aligned X-axis date/time labels and <code>7d</code> / <code>30d</code> views.</li>
+        <li><strong>Mood Distribution & Top Stress Triggers:</strong> Donut chart and ranked trigger breakdown for quick insights.</li>
+        <li><strong>Long-Press Day Deletion:</strong> Long-press any day's entry card to dim the background, highlight the card, and delete or cancel from the top bar.</li>
       </ul>
     </td>
   </tr>
@@ -104,11 +92,11 @@
     <td valign="top">
       <strong>Reset between heavy study sessions.</strong>
       <br /><br />
-      <ol>
-        <li>Choose between <strong>Breathing</strong> (with optional inhale/exhale chimes) and <strong>Mindful Focus</strong> (continuous calming ambient visuals and soundscapes).</li>
-        <li>Pick your session duration and start a distraction-free, full-screen session.</li>
-        <li>End early anytime with a smooth, gentle transition back.</li>
-      </ol>
+      <ul>
+        <li><strong>Breathing + Mindful Focus Modes:</strong> Switch seamlessly with smooth morphing transitions and zero abrupt re-renders.</li>
+        <li><strong>Calming Soundscapes & Chimes:</strong> Toggle inhale/exhale chimes and ambient audio (Forest, Ocean, Rain, Focus Pad).</li>
+        <li><strong>Continuous Focus Animation & Gentle Exit:</strong> Fluid Mindful Focus visuals, custom duration selector, and a slow, calm transition when ending early.</li>
+      </ul>
     </td>
   </tr>
 </table>
@@ -122,21 +110,31 @@
     <td valign="top">
       <strong>Daily perspective—ready to share in one tap.</strong>
       <br /><br />
-      <ol>
-        <li>Swipe through curated mindfulness quotes paired with serene photography.</li>
-        <li>Tap the <strong>glass Share button</strong> (top left) to share either a cleanly cropped <strong>Quote Card image</strong> (with the Equinox logo) or <strong>Unicode-bold text</strong> to WhatsApp or any messenger.</li>
-      </ol>
+      <ul>
+        <li><strong>Curated Mindfulness Quotes:</strong> Swipe through uplifting quotes paired with serene photography and a glass daily counter.</li>
+        <li><strong>Glass Share Button (Top Left):</strong> Share an auto-cropped <strong>Quote Card image</strong> (complete with the Equinox logo & <em>"Shared from Equinox"</em> footer) or <strong>Unicode-bold text</strong> directly to WhatsApp or any messenger.</li>
+      </ul>
     </td>
   </tr>
 </table>
 
-<details>
-  <summary><strong>📂 View More Screens (Profile, Reminders & Send Feedback)</strong></summary>
-  <br />
-  <p align="center">
-    <img src="Screenshots/06-feedback.png" width="220" alt="Profile & Send Feedback Screen" />
-  </p>
-</details>
+### 6. Profile, Smart Reminders, Privacy & Send Feedback
+<table>
+  <tr>
+    <td width="35%" align="center">
+      <img src="Screenshots/06-feedback.png" width="240" alt="Profile & Send Feedback Screen" />
+    </td>
+    <td valign="top">
+      <strong>Full control over reminders, privacy, support, and feedback.</strong>
+      <br /><br />
+      <ul>
+        <li><strong>Simplified Send Feedback:</strong> Quick star rating, category, screen tag, and details saved encrypted locally (with optional webhook delivery).</li>
+        <li><strong>Smart Daily Reminders:</strong> Custom time picker in <strong>15-minute steps</strong> (automatically disabled/greyed when reminders are off) plus 4 daily nudges (<code>6 AM</code>, <code>1 PM</code>, <code>7 PM</code>, <code>10 PM</code>).</li>
+        <li><strong>Dedicated Privacy & Emergency Support Screens:</strong> Standalone animated screens with WhatsApp/call trusted contacts, opt-in consent toggles, and one-tap <strong>Delete My Data</strong>.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -174,7 +172,7 @@ npx eas build -p android --profile production
 ## 💬 Feedback & Bug Reports
 
 Found a bug or have a feature suggestion?
-* Open an issue in the [Issues](https://github.com/MazharPashaM/project-equinox/issues) tab.
+* Open an issue in [Issues](https://github.com/MazharPashaM/project-equinox/issues).
 * Or submit feedback directly inside the app via **Profile → Send Feedback**.
 
 ---
