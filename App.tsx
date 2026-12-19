@@ -55,6 +55,7 @@ import AddPhotoScreen from './screens/AddPhotoScreen';
 import CustomTabBar from './components/CustomTabBar';
 import { TourProvider, TourStep } from './context/TourContext';
 import SpotlightTourOverlay from './components/SpotlightTourOverlay';
+import AppUpdateModal from './components/AppUpdateModal';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -186,6 +187,7 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
         </Stack.Navigator>
       </NavigationContainer>
       <SpotlightTourOverlay />
+      <AppUpdateModal />
     </TourProvider>
   );
 }

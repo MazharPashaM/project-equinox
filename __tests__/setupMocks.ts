@@ -78,6 +78,25 @@ jest.mock('expo-crypto', () => ({
 jest.mock('expo-file-system/legacy', () => ({
   __esModule: true,
   documentDirectory: 'file:///app/documents/',
+  cacheDirectory: 'file:///app/cache/',
+  getContentUriAsync: jest.fn(async (uri: string) => `content://app.cache/${uri.split('/').pop()}`),
+  createDownloadResumable: jest.fn(
+    (
+      _url: string,
+      fileUri: string,
+      _options?: unknown,
+      onProgress?: (data: { totalBytesWritten: number; totalBytesExpectedToWrite: number }) => void
+    ) => ({
+      downloadAsync: jest.fn(async () => {
+        if (onProgress) {
+          onProgress({ totalBytesWritten: 50, totalBytesExpectedToWrite: 100 });
+          onProgress({ totalBytesWritten: 100, totalBytesExpectedToWrite: 100 });
+        }
+        fileSystemEntries.add(fileUri);
+        return { uri: fileUri };
+      }),
+    })
+  ),
   getInfoAsync: jest.fn(async (uri: string) => ({
     exists: fileSystemEntries.has(uri),
     isDirectory: uri.endsWith('/'),
@@ -123,8 +142,19 @@ jest.mock('expo-notifications', () => ({
   getAllScheduledNotificationsAsync: jest.fn(async () => scheduledNotifications),
 }));
 
+jest.mock('expo-application', () => ({
+  __esModule: true,
+  nativeApplicationVersion: '2.0.0',
+}));
+
+jest.mock('expo-intent-launcher', () => ({
+  __esModule: true,
+  startActivityAsync: jest.fn(async () => ({ resultCode: 0 })),
+}));
+
 jest.mock('react-native', () => ({
   __esModule: true,
   Platform: { OS: 'android', Version: 34 },
   Dimensions: { get: () => ({ width: 390, height: 844 }) },
+  Linking: { openURL: jest.fn(async () => {}) },
 }));
