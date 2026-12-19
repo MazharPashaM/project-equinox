@@ -86,17 +86,17 @@ export default function RibbonMeshBackground() {
         midnightPeak: 0.72,
       }
     : {
-        baseTop: '#F7F3FF',
-        baseMid: '#DCEEFF',
-        baseBot: '#C4E2FF',
-        haloColor: '#FFFFFF',
-        haloPeak: 0.88,
+        baseTop: '#F8FAFF',
+        baseMid: '#EEF3FB',
+        baseBot: '#E6EEF9',
+        haloColor: '#FFF9F0',
+        haloPeak: 0.72,
         lapisColor: '#3B66F5',
-        lapisPeak: 0.36,
+        lapisPeak: 0.1,
         skyColor: '#5EB8FF',
-        skyPeak: 0.46,
+        skyPeak: 0.14,
         midnightColor: '#4834F7',
-        midnightPeak: 0.28,
+        midnightPeak: 0.08,
       };
 
   return (

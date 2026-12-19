@@ -562,7 +562,7 @@ export default function BreatheScreen({ navigation }: any) {
                   <Path
                     d={BOX_PATH}
                     fill="none"
-                    stroke={isDark ? 'rgba(25, 207, 240, 0.16)' : 'rgba(8, 126, 245, 0.14)'}
+                    stroke={isDark ? 'rgba(25, 207, 240, 0.16)' : 'rgba(15, 35, 82, 0.08)'}
                     strokeWidth={13}
                     strokeLinejoin="round"
                   />
@@ -607,14 +607,14 @@ export default function BreatheScreen({ navigation }: any) {
                       cx={60}
                       cy={60}
                       r={54}
-                      fill={isDark ? '#173668' : '#EBF3FF'}
-                      stroke={isDark ? 'rgba(25, 207, 240, 0.28)' : 'rgba(8, 126, 245, 0.22)'}
+                      fill={isDark ? '#173668' : '#FFFFFF'}
+                      stroke={isDark ? 'rgba(25, 207, 240, 0.28)' : 'rgba(8, 126, 245, 0.16)'}
                       strokeWidth={2}
                     />
                     {/* Lower-right crescent 3D shadow */}
                     <Path
                       d="M 101 25 A 54 54 0 0 1 25 101 A 50 50 0 0 0 101 25 Z"
-                      fill={isDark ? 'rgba(5, 13, 38, 0.45)' : 'rgba(8, 126, 245, 0.16)'}
+                      fill={isDark ? 'rgba(5, 13, 38, 0.45)' : 'rgba(8, 126, 245, 0.12)'}
                     />
                     {/* Calm closed eyes */}
                     <Path
@@ -649,7 +649,7 @@ export default function BreatheScreen({ navigation }: any) {
                   styles.groundShadow,
                   {
                     width: Math.round(circleSize * 0.5),
-                    backgroundColor: isDark ? '#03081B' : 'rgba(16, 30, 66, 0.24)',
+                    backgroundColor: isDark ? '#03081B' : 'rgba(15, 35, 82, 0.14)',
                   },
                   groundShadowStyle,
                 ]}

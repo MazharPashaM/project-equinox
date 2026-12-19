@@ -289,7 +289,7 @@ export default function QuoteViewerScreen() {
             paddingBottom: pillBottomOffset + 56,
             backgroundColor: isDark
               ? 'rgba(7, 16, 57, 0.52)'
-              : 'rgba(247, 250, 255, 0.72)',
+              : 'rgba(244, 248, 255, 0.78)',
           },
         ]}
       >

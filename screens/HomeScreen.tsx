@@ -831,7 +831,7 @@ export default function HomeScreen({ navigation }: any) {
                 end={{ x: 1, y: 1 }}
                 style={[
                   styles.featureCard,
-                  isDark ? CARD_SHADOW : styles.breathingShadowLight,
+                  CARD_SHADOW,
                   {
                     borderColor: isDark ? COLORS.border : COLORS.breathingBorder,
                   },
@@ -841,12 +841,12 @@ export default function HomeScreen({ navigation }: any) {
                   <Feather
                     name="wind"
                     size={22}
-                    color={isDark ? COLORS.accentAmber : '#FFFFFF'}
+                    color={COLORS.accentAmber}
                   />
                   <Text
                     style={[
                       styles.featureTitle,
-                      { color: isDark ? COLORS.textPrimary : '#FFFFFF' },
+                      { color: COLORS.breathingOnSurface },
                     ]}
                     numberOfLines={1}
                     maxFontSizeMultiplier={1.2}
@@ -859,7 +859,7 @@ export default function HomeScreen({ navigation }: any) {
                   <Text
                     style={[
                       styles.breathingDurationText,
-                      { color: isDark ? COLORS.textPrimary : '#FFFFFF' },
+                      { color: COLORS.breathingOnSurface },
                     ]}
                     numberOfLines={1}
                     maxFontSizeMultiplier={1.2}
@@ -869,7 +869,7 @@ export default function HomeScreen({ navigation }: any) {
                   <Feather
                     name="chevron-right"
                     size={18}
-                    color={isDark ? COLORS.textSecondary : '#FFFFFF'}
+                    color={isDark ? COLORS.textSecondary : COLORS.primaryAccent}
                   />
                 </View>
               </LinearGradient>

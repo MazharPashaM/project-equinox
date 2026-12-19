@@ -853,7 +853,7 @@ export default function CheckInScreen({ navigation, route }: any) {
                         overflow: 'hidden',
                         backgroundColor: isDark
                           ? COLORS.border
-                          : 'rgba(8, 126, 245, 0.16)',
+                          : 'rgba(15, 35, 82, 0.08)',
                       },
                     ]}
                   >

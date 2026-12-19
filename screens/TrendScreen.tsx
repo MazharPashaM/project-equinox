@@ -217,10 +217,15 @@ const CompactRecordCard = ({
               : isLowMood
                 ? isDark
                   ? '#1D192C'
-                  : '#FFF4F5'
+                  : '#FFF7F8'
                 : COLORS.surfaceCard,
-            borderColor:
-              isSelected || isLowMood ? COLORS.statusDanger : COLORS.border,
+            borderColor: isSelected
+              ? COLORS.statusDanger
+              : isLowMood
+                ? isDark
+                  ? COLORS.statusDanger
+                  : 'rgba(230, 57, 70, 0.28)'
+                : COLORS.border,
             borderWidth: isSelected || isLowMood ? 1.5 : 1,
           },
         ]}
