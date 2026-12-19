@@ -1084,9 +1084,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 14,
     right: 22,
-    width: 28,
-    height: 28,
-    borderRadius: 7,
+    width: 34,
+    height: 34,
+    borderRadius: 9,
   },
   shareCardBody: {
     flex: 1,
