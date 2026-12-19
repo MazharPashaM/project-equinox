@@ -144,7 +144,7 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
           <Stack.Screen
             name="CheckIn"
             component={CheckInScreen}
-            options={{ animation: 'slide_from_bottom' }}
+            options={{ animation: 'fade' }}
           />
           <Stack.Screen name="MainTabs" component={MainTabs} />
           <Stack.Screen

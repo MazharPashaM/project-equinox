@@ -75,17 +75,17 @@ export default function RibbonMeshBackground() {
 
   const palette = isDark
     ? {
-        baseTop: '#061844',
-        baseMid: '#0A3288',
-        baseBot: '#041030',
-        haloColor: '#78C6FF',
-        haloPeak: 0.26,
-        lapisColor: '#0E52C8',
-        lapisPeak: 0.58,
-        skyColor: '#177E8C',
-        skyPeak: 0.28,
-        midnightColor: '#030D2B',
-        midnightPeak: 0.72,
+        baseTop: '#040C28',
+        baseMid: '#061A4A',
+        baseBot: '#02081E',
+        haloColor: '#58A8E8',
+        haloPeak: 0.14,
+        lapisColor: '#0A368E',
+        lapisPeak: 0.4,
+        skyColor: '#125F6B',
+        skyPeak: 0.18,
+        midnightColor: '#020820',
+        midnightPeak: 0.8,
       }
     : {
         baseTop: '#F4F9FF',

@@ -326,25 +326,17 @@ export default function CheckInScreen({ navigation, route }: any) {
         };
       }
 
-      screenSlideAnim.setValue(24);
+      screenSlideAnim.setValue(0);
       [entryBack, entryGreeting, entryFace, entryContent, entryBottom].forEach((a) =>
         a.setValue(0)
       );
 
-      Animated.parallel([
-        Animated.timing(screenSlideAnim, {
-          toValue: 0,
-          duration: 300,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.stagger(75, [
-          Animated.spring(entryBack, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
-          Animated.spring(entryGreeting, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
-          Animated.spring(entryFace, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
-          Animated.spring(entryContent, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
-          Animated.spring(entryBottom, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
-        ]),
+      Animated.stagger(65, [
+        Animated.spring(entryBack, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+        Animated.spring(entryGreeting, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+        Animated.spring(entryFace, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+        Animated.spring(entryContent, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
+        Animated.spring(entryBottom, { toValue: 1, friction: 8.5, tension: 70, useNativeDriver: true }),
       ]).start();
 
       return () => {
