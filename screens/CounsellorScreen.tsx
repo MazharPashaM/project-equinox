@@ -9,6 +9,7 @@ import {
   StatusBar,
   Linking,
   AccessibilityInfo,
+  BackHandler,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,8 +38,15 @@ export default function CounsellorScreen({ navigation }: any) {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
-  const screenFade = useRef(new Animated.Value(0)).current;
-  const screenDrift = useRef(new Animated.Value(10)).current;
+  const animHeader = useRef(new Animated.Value(0)).current;
+  const animHero = useRef(new Animated.Value(0)).current;
+  const animTrusted = useRef(new Animated.Value(0)).current;
+  const helplineAnims = useRef(
+    VERIFIED_NATIONAL_HELPLINES.map(() => new Animated.Value(0))
+  ).current;
+  const animCampus = useRef(new Animated.Value(0)).current;
+  const animDisclaimer = useRef(new Animated.Value(0)).current;
+  const isClosingRef = useRef(false);
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -60,8 +68,53 @@ export default function CounsellorScreen({ navigation }: any) {
     bannerTimerRef.current = setTimeout(() => setStatusBanner(null), 3200);
   }, []);
 
+  const handleClose = useCallback(() => {
+    if (isClosingRef.current) return true;
+    const allAnims = [
+      animHeader,
+      animHero,
+      animTrusted,
+      ...helplineAnims,
+      animCampus,
+      animDisclaimer,
+    ];
+
+    if (reduceMotion) {
+      navigation.goBack();
+      return true;
+    }
+
+    isClosingRef.current = true;
+    const reversed = [...allAnims].reverse();
+    Animated.stagger(
+      32,
+      reversed.map((anim) =>
+        Animated.timing(anim, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        })
+      )
+    ).start(() => {
+      isClosingRef.current = false;
+      navigation.goBack();
+    });
+    return true;
+  }, [
+    reduceMotion,
+    navigation,
+    animHeader,
+    animHero,
+    animTrusted,
+    helplineAnims,
+    animCampus,
+    animDisclaimer,
+  ]);
+
   useFocusEffect(
     useCallback(() => {
+      isClosingRef.current = false;
       getCampusSupportConfig()
         .then((cfg) => setCampusSupport(cfg))
         .catch(() => {});
@@ -69,29 +122,46 @@ export default function CounsellorScreen({ navigation }: any) {
         .then((list) => setTrustedContacts(list))
         .catch(() => {});
 
+      const allAnims = [
+        animHeader,
+        animHero,
+        animTrusted,
+        ...helplineAnims,
+        animCampus,
+        animDisclaimer,
+      ];
+
       if (reduceMotion) {
-        screenFade.setValue(1);
-        screenDrift.setValue(0);
-        return;
+        allAnims.forEach((a) => a.setValue(1));
+      } else {
+        allAnims.forEach((a) => a.setValue(0));
+        Animated.stagger(
+          52,
+          allAnims.map((anim) =>
+            Animated.timing(anim, {
+              toValue: 1,
+              duration: 280,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            })
+          )
+        ).start();
       }
 
-      screenFade.setValue(0);
-      screenDrift.setValue(10);
-      Animated.parallel([
-        Animated.timing(screenFade, {
-          toValue: 1,
-          duration: 260,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(screenDrift, {
-          toValue: 0,
-          duration: 260,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }, [reduceMotion, screenFade, screenDrift])
+      const backSub = BackHandler.addEventListener('hardwareBackPress', handleClose);
+      return () => {
+        backSub.remove();
+      };
+    }, [
+      reduceMotion,
+      handleClose,
+      animHeader,
+      animHero,
+      animTrusted,
+      helplineAnims,
+      animCampus,
+      animDisclaimer,
+    ])
   );
 
   const openDialUrl = async (phone: string, fallbackMsg: string) => {
@@ -119,6 +189,18 @@ export default function CounsellorScreen({ navigation }: any) {
     }
   };
 
+  const getComponentAnimStyle = (anim: Animated.Value, distance = 14) => ({
+    opacity: anim,
+    transform: [
+      {
+        translateY: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [distance, 0],
+        }),
+      },
+    ],
+  });
+
   const campusConfigured = isCampusSupportConfigured(campusSupport);
   const topPadding = Math.max(insets.top + 12, 24);
   const bottomPadding = Math.max(insets.bottom + 24, 36);
@@ -128,9 +210,15 @@ export default function CounsellorScreen({ navigation }: any) {
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <AmbientBackground />
 
-      <View style={[styles.header, { paddingTop: topPadding }]}>
+      <Animated.View
+        style={[
+          styles.header,
+          { paddingTop: topPadding },
+          getComponentAnimStyle(animHeader, 10),
+        ]}
+      >
         <TouchableOpacity
-          onPress={() => navigation.goBack()}
+          onPress={handleClose}
           style={[
             styles.backBtn,
             CARD_SHADOW,
@@ -150,16 +238,12 @@ export default function CounsellorScreen({ navigation }: any) {
           Support
         </Text>
         <View style={styles.headerSpacer} />
-      </View>
+      </Animated.View>
 
       <Animated.ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
         showsVerticalScrollIndicator={false}
-        style={{
-          flex: 1,
-          opacity: screenFade,
-          transform: [{ translateY: screenDrift }],
-        }}
+        style={{ flex: 1 }}
       >
         {statusBanner && (
           <View
@@ -179,11 +263,12 @@ export default function CounsellorScreen({ navigation }: any) {
         )}
 
         {/* Calm Hero + Fast Relief Actions */}
-        <View
+        <Animated.View
           style={[
             styles.heroCard,
             CARD_SHADOW,
             { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+            getComponentAnimStyle(animHero, 14),
           ]}
         >
           <View style={styles.heroTop}>
@@ -267,10 +352,10 @@ export default function CounsellorScreen({ navigation }: any) {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </Animated.View>
 
         {/* Priority 1: Trusted Contacts (Call + WhatsApp) */}
-        <View style={styles.section}>
+        <Animated.View style={[styles.section, getComponentAnimStyle(animTrusted, 14)]}>
           <Text
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}
@@ -293,7 +378,7 @@ export default function CounsellorScreen({ navigation }: any) {
               onNotice={(_, message) => showInlineBanner(message)}
             />
           </View>
-        </View>
+        </Animated.View>
 
         {/* Priority 2: Verified National Helplines */}
         <View style={styles.section}>
@@ -304,13 +389,14 @@ export default function CounsellorScreen({ navigation }: any) {
             VERIFIED NATIONAL HELPLINES (INDIA)
           </Text>
 
-          {VERIFIED_NATIONAL_HELPLINES.map((helpline) => (
-            <View
+          {VERIFIED_NATIONAL_HELPLINES.map((helpline, idx) => (
+            <Animated.View
               key={helpline.id}
               style={[
                 styles.helpCard,
                 CARD_SHADOW,
                 { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                getComponentAnimStyle(helplineAnims[idx] ?? animCampus, 14),
               ]}
             >
               <TouchableOpacity
@@ -397,12 +483,12 @@ export default function CounsellorScreen({ navigation }: any) {
               >
                 <Feather name="copy" size={14} color={COLORS.textSecondary} />
               </TouchableOpacity>
-            </View>
+            </Animated.View>
           ))}
         </View>
 
         {/* Priority 3: Campus Support (Opens Dedicated Screen) */}
-        <View style={styles.section}>
+        <Animated.View style={[styles.section, getComponentAnimStyle(animCampus, 14)]}>
           <Text
             style={[styles.sectionEyebrow, { color: COLORS.textSecondary }]}
             maxFontSizeMultiplier={1.2}
@@ -445,15 +531,16 @@ export default function CounsellorScreen({ navigation }: any) {
             </View>
             <Feather name="chevron-right" size={20} color={COLORS.textMuted} />
           </TouchableOpacity>
-        </View>
+        </Animated.View>
 
-        <View
+        <Animated.View
           style={[
             styles.infoBox,
             {
               backgroundColor: COLORS.amberSoft,
               borderColor: COLORS.amberSoftBorder,
             },
+            getComponentAnimStyle(animDisclaimer, 12),
           ]}
         >
           <Feather
@@ -468,7 +555,7 @@ export default function CounsellorScreen({ navigation }: any) {
           >
             {NON_CLINICAL_DISCLAIMER}
           </Text>
-        </View>
+        </Animated.View>
       </Animated.ScrollView>
     </View>
   );

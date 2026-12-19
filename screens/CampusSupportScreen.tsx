@@ -12,6 +12,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   AccessibilityInfo,
+  BackHandler,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,7 +38,10 @@ export default function CampusSupportScreen({ navigation }: any) {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const animHeader = useRef(new Animated.Value(0)).current;
+  const animCard = useRef(new Animated.Value(0)).current;
+  const animActions = useRef(new Animated.Value(0)).current;
+  const isClosingRef = useRef(false);
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -59,8 +63,34 @@ export default function CampusSupportScreen({ navigation }: any) {
     bannerTimerRef.current = setTimeout(() => setStatusBanner(null), 3200);
   };
 
+  const handleClose = useCallback(() => {
+    if (isClosingRef.current) return true;
+    const allAnims = [animHeader, animCard, animActions];
+    if (reduceMotion) {
+      navigation.goBack();
+      return true;
+    }
+    isClosingRef.current = true;
+    Animated.stagger(
+      36,
+      [...allAnims].reverse().map((anim) =>
+        Animated.timing(anim, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        })
+      )
+    ).start(() => {
+      isClosingRef.current = false;
+      navigation.goBack();
+    });
+    return true;
+  }, [reduceMotion, navigation, animHeader, animCard, animActions]);
+
   useFocusEffect(
     useCallback(() => {
+      isClosingRef.current = false;
       getCampusSupportConfig()
         .then((cfg) => {
           setCampusSupport(cfg);
@@ -69,18 +99,27 @@ export default function CampusSupportScreen({ navigation }: any) {
         })
         .catch(() => {});
 
+      const allAnims = [animHeader, animCard, animActions];
       if (reduceMotion) {
-        fadeAnim.setValue(1);
-        return;
+        allAnims.forEach((a) => a.setValue(1));
+      } else {
+        allAnims.forEach((a) => a.setValue(0));
+        Animated.stagger(
+          58,
+          allAnims.map((anim) =>
+            Animated.timing(anim, {
+              toValue: 1,
+              duration: 280,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            })
+          )
+        ).start();
       }
-      fadeAnim.setValue(0);
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 240,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
-    }, [reduceMotion, fadeAnim])
+
+      const backSub = BackHandler.addEventListener('hardwareBackPress', handleClose);
+      return () => backSub.remove();
+    }, [reduceMotion, handleClose, animHeader, animCard, animActions])
   );
 
   const openExternalUrl = async (url: string, fallbackMsg: string) => {
@@ -133,6 +172,18 @@ export default function CampusSupportScreen({ navigation }: any) {
     }
   };
 
+  const getAnimStyle = (anim: Animated.Value, distance = 14) => ({
+    opacity: anim,
+    transform: [
+      {
+        translateY: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [distance, 0],
+        }),
+      },
+    ],
+  });
+
   const campusConfigured = isCampusSupportConfigured(campusSupport);
   const topPadding = Math.max(insets.top + 12, 24);
   const bottomPadding = Math.max(insets.bottom + 24, 36);
@@ -144,10 +195,10 @@ export default function CampusSupportScreen({ navigation }: any) {
     <View style={styles.container}>
       <AmbientBackground />
 
-      <Animated.View style={[styles.flex, { opacity: fadeAnim }]}>
-        <View style={[styles.header, { paddingTop: topPadding }]}>
+      <View style={styles.flex}>
+        <Animated.View style={[styles.header, { paddingTop: topPadding }, getAnimStyle(animHeader, 10)]}>
           <TouchableOpacity
-            onPress={() => navigation.goBack()}
+            onPress={handleClose}
             style={[
               styles.backBtn,
               CARD_SHADOW,
@@ -163,7 +214,7 @@ export default function CampusSupportScreen({ navigation }: any) {
             Campus Support
           </Text>
           <View style={styles.headerSpacer} />
-        </View>
+        </Animated.View>
 
         <KeyboardAvoidingView
           style={styles.flex}
@@ -192,11 +243,12 @@ export default function CampusSupportScreen({ navigation }: any) {
             )}
 
             {campusConfigured && !isEditing && (
-              <View
+              <Animated.View
                 style={[
                   styles.card,
                   CARD_SHADOW,
                   { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                  getAnimStyle(animCard, 14),
                 ]}
               >
                 <View style={styles.cardTopRow}>
@@ -221,7 +273,7 @@ export default function CampusSupportScreen({ navigation }: any) {
                   </View>
                 </View>
 
-                <View style={styles.actionsGap}>
+                <Animated.View style={[styles.actionsGap, getAnimStyle(animActions, 12)]}>
                   {Boolean(campusSupport.phone.trim()) && (
                     <TouchableOpacity
                       activeOpacity={0.85}
@@ -287,16 +339,17 @@ export default function CampusSupportScreen({ navigation }: any) {
                       Edit Campus Details
                     </Text>
                   </TouchableOpacity>
-                </View>
-              </View>
+                </Animated.View>
+              </Animated.View>
             )}
 
             {isEditing && (
-              <View
+              <Animated.View
                 style={[
                   styles.card,
                   CARD_SHADOW,
                   { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                  getAnimStyle(animCard, 14),
                 ]}
               >
                 <Text style={[styles.sectionTitle, { color: COLORS.textPrimary }]}>
@@ -409,7 +462,7 @@ export default function CampusSupportScreen({ navigation }: any) {
                   }
                 />
 
-                <View style={styles.formActions}>
+                <Animated.View style={[styles.formActions, getAnimStyle(animActions, 12)]}>
                   {campusConfigured && (
                     <TouchableOpacity
                       style={[styles.cancelBtn, { borderColor: COLORS.border }]}
@@ -429,12 +482,12 @@ export default function CampusSupportScreen({ navigation }: any) {
                   >
                     <Text style={styles.saveBtnText}>Save Details</Text>
                   </TouchableOpacity>
-                </View>
-              </View>
+                </Animated.View>
+              </Animated.View>
             )}
           </ScrollView>
         </KeyboardAvoidingView>
-      </Animated.View>
+      </View>
     </View>
   );
 }

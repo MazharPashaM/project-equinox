@@ -154,17 +154,17 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
           <Stack.Screen
             name="Counsellor"
             component={CounsellorScreen}
-            options={{ animation: 'slide_from_right' }}
+            options={{ animation: 'fade' }}
           />
           <Stack.Screen
             name="CampusSupport"
             component={CampusSupportScreen}
-            options={{ animation: 'slide_from_right' }}
+            options={{ animation: 'fade' }}
           />
           <Stack.Screen
             name="Grounding"
             component={GroundingScreen}
-            options={{ animation: 'slide_from_right' }}
+            options={{ animation: 'fade' }}
           />
           <Stack.Screen
             name="AddPhoto"

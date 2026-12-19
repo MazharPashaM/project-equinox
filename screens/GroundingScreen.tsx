@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,9 @@ import {
   Animated,
   Easing,
   AccessibilityInfo,
+  BackHandler,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
@@ -59,6 +61,12 @@ export default function GroundingScreen({ navigation }: any) {
   const [completed, setCompleted] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
+  const animHeader = useRef(new Animated.Value(0)).current;
+  const animProgress = useRef(new Animated.Value(0)).current;
+  const animCardEnter = useRef(new Animated.Value(0)).current;
+  const animFooter = useRef(new Animated.Value(0)).current;
+  const isClosingRef = useRef(false);
+
   const cardFade = useRef(new Animated.Value(1)).current;
   const cardSlide = useRef(new Animated.Value(0)).current;
 
@@ -73,6 +81,68 @@ export default function GroundingScreen({ navigation }: any) {
       mounted = false;
     };
   }, []);
+
+  const handleClose = useCallback(() => {
+    if (isClosingRef.current) return true;
+    const allAnims = [animHeader, animProgress, animCardEnter, animFooter];
+    if (reduceMotion) {
+      navigation.goBack();
+      return true;
+    }
+    isClosingRef.current = true;
+    Animated.stagger(
+      36,
+      [...allAnims].reverse().map((anim) =>
+        Animated.timing(anim, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        })
+      )
+    ).start(() => {
+      isClosingRef.current = false;
+      navigation.goBack();
+    });
+    return true;
+  }, [reduceMotion, navigation, animHeader, animProgress, animCardEnter, animFooter]);
+
+  useFocusEffect(
+    useCallback(() => {
+      isClosingRef.current = false;
+      const allAnims = [animHeader, animProgress, animCardEnter, animFooter];
+      if (reduceMotion) {
+        allAnims.forEach((a) => a.setValue(1));
+      } else {
+        allAnims.forEach((a) => a.setValue(0));
+        Animated.stagger(
+          58,
+          allAnims.map((anim) =>
+            Animated.timing(anim, {
+              toValue: 1,
+              duration: 280,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            })
+          )
+        ).start();
+      }
+      const backSub = BackHandler.addEventListener('hardwareBackPress', handleClose);
+      return () => backSub.remove();
+    }, [reduceMotion, handleClose, animHeader, animProgress, animCardEnter, animFooter])
+  );
+
+  const getEnterStyle = (anim: Animated.Value, distance = 14) => ({
+    opacity: anim,
+    transform: [
+      {
+        translateY: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [distance, 0],
+        }),
+      },
+    ],
+  });
 
   const current = GROUNDING_STEPS[stepIndex];
   const topPadding = Math.max(insets.top + 12, 24);
@@ -138,9 +208,9 @@ export default function GroundingScreen({ navigation }: any) {
           { paddingTop: topPadding, paddingBottom: bottomPadding },
         ]}
       >
-        <View style={styles.header}>
+        <Animated.View style={[styles.header, getEnterStyle(animHeader, 10)]}>
           <TouchableOpacity
-            onPress={() => navigation.goBack()}
+            onPress={handleClose}
             style={[
               styles.backBtn,
               CARD_SHADOW,
@@ -155,9 +225,9 @@ export default function GroundingScreen({ navigation }: any) {
             5-4-3-2-1 Grounding
           </Text>
           <View style={styles.headerSpacer} />
-        </View>
+        </Animated.View>
 
-        <View style={styles.progressRow}>
+        <Animated.View style={[styles.progressRow, getEnterStyle(animProgress, 10)]}>
           {GROUNDING_STEPS.map((s, idx) => {
             const active = !completed && idx === stepIndex;
             const done = completed || idx < stepIndex;
@@ -177,12 +247,26 @@ export default function GroundingScreen({ navigation }: any) {
               />
             );
           })}
-        </View>
+        </Animated.View>
 
         <Animated.View
           style={[
             styles.centerWrap,
-            { opacity: cardFade, transform: [{ translateY: cardSlide }] },
+            getEnterStyle(animCardEnter, 16),
+            {
+              opacity: Animated.multiply(animCardEnter, cardFade),
+              transform: [
+                {
+                  translateY: Animated.add(
+                    animCardEnter.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [16, 0],
+                    }),
+                    cardSlide
+                  ),
+                },
+              ],
+            },
           ]}
         >
           {completed ? (
@@ -240,11 +324,11 @@ export default function GroundingScreen({ navigation }: any) {
           )}
         </Animated.View>
 
-        <View style={styles.footer}>
+        <Animated.View style={[styles.footer, getEnterStyle(animFooter, 14)]}>
           {completed ? (
             <TouchableOpacity
               style={[styles.primaryBtn, { backgroundColor: COLORS.accentElectricBlue }]}
-              onPress={() => navigation.goBack()}
+              onPress={handleClose}
             >
               <Text style={styles.primaryBtnText}>Back to Support</Text>
             </TouchableOpacity>
@@ -259,7 +343,7 @@ export default function GroundingScreen({ navigation }: any) {
               <Feather name="arrow-right" size={16} color="#FFFFFF" />
             </TouchableOpacity>
           )}
-        </View>
+        </Animated.View>
       </View>
     </View>
   );
