@@ -104,6 +104,8 @@ export default function BreatheScreen({ navigation }: any) {
   const audioRef = useRef<CalmAudioController | null>(null);
   const timeLeftRef = useRef(60);
   timeLeftRef.current = timeLeft;
+  const selectedSecondsRef = useRef(60);
+  selectedSecondsRef.current = selectedSeconds;
 
   const [pathLength] = useState(BOX_PERIMETER);
   const progress = useSharedValue(0);
@@ -154,7 +156,9 @@ export default function BreatheScreen({ navigation }: any) {
 
   useFocusEffect(
     useCallback(() => {
-      trackTrialAction('breathe_screen_opened', { presetSeconds: selectedSeconds });
+      trackTrialAction('breathe_screen_opened', {
+        presetSeconds: selectedSecondsRef.current,
+      });
 
       if (reduceMotion) {
         screenEntrance.setValue(1);
@@ -185,7 +189,7 @@ export default function BreatheScreen({ navigation }: any) {
       return () => {
         audioRef.current?.dispose();
       };
-    }, [reduceMotion, screenEntrance, setupHeaderAnim, setupCardAnim, setupCtaAnim, selectedSeconds])
+    }, [reduceMotion, screenEntrance, setupHeaderAnim, setupCardAnim, setupCtaAnim])
   );
 
   const elapsed = selectedSeconds - timeLeft;
