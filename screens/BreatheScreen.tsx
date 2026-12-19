@@ -205,15 +205,12 @@ export default function BreatheScreen({ navigation }: any) {
   }
   const activePhase = PHASES[currentPhaseIndex];
 
+  // Mindful Focus continuous animation (independent of 4-second breathing phases)
   useEffect(() => {
+    if (sessionMode !== 'focus') return;
     if (!isRunning) {
       cancelAnimation(progress);
-      cancelAnimation(circleScale);
       cancelAnimation(focusPulse);
-      circleScale.value = withTiming(1, {
-        duration: 240,
-        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-      });
       focusPulse.value = withTiming(0, {
         duration: 320,
         easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
@@ -221,25 +218,36 @@ export default function BreatheScreen({ navigation }: any) {
       return;
     }
 
-    if (sessionMode === 'focus') {
-      phaseIndexValue.value = 0;
-      progress.value = withTiming(1, {
-        duration: Math.max(1000, timeLeftRef.current * 1000),
-        easing: ReanimatedEasing.linear,
+    phaseIndexValue.value = 0;
+    progress.value = withTiming(1, {
+      duration: Math.max(1000, timeLeftRef.current * 1000),
+      easing: ReanimatedEasing.linear,
+    });
+    if (!reduceMotion) {
+      focusPulse.value = 0;
+      focusPulse.value = withRepeat(
+        withTiming(1, {
+          duration: 6000,
+          easing: ReanimatedEasing.linear,
+        }),
+        -1,
+        false
+      );
+    } else {
+      focusPulse.value = 0.25;
+    }
+  }, [isRunning, sessionMode, reduceMotion, progress, focusPulse, phaseIndexValue]);
+
+  // Box Breathing phase-synced animation
+  useEffect(() => {
+    if (sessionMode !== 'breathing') return;
+    if (!isRunning) {
+      cancelAnimation(progress);
+      cancelAnimation(circleScale);
+      circleScale.value = withTiming(1, {
+        duration: 240,
+        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
       });
-      if (!reduceMotion) {
-        focusPulse.value = 0;
-        focusPulse.value = withRepeat(
-          withTiming(1, {
-            duration: 4600,
-            easing: ReanimatedEasing.inOut(ReanimatedEasing.sin),
-          }),
-          -1,
-          true
-        );
-      } else {
-        focusPulse.value = 0.5;
-      }
       return;
     }
 
@@ -417,19 +425,22 @@ export default function BreatheScreen({ navigation }: any) {
   });
 
   const focusOuterRippleStyle = useAnimatedStyle(() => {
-    const scale = interpolate(focusPulse.value, [0, 1], [0.92, 1.14], Extrapolation.CLAMP);
-    const opacity = interpolate(focusPulse.value, [0, 1], [0.22, 0.45], Extrapolation.CLAMP);
+    const wave = 0.5 - 0.5 * Math.cos(focusPulse.value * Math.PI * 2);
+    const scale = 0.92 + wave * 0.22;
+    const opacity = 0.22 + wave * 0.24;
     return { opacity, transform: [{ scale }] };
   });
 
   const focusMidRippleStyle = useAnimatedStyle(() => {
-    const scale = interpolate(focusPulse.value, [0, 1], [0.95, 1.09], Extrapolation.CLAMP);
-    const opacity = interpolate(focusPulse.value, [0, 1], [0.34, 0.58], Extrapolation.CLAMP);
+    const wave = 0.5 - 0.5 * Math.cos(focusPulse.value * Math.PI * 2 - 0.6);
+    const scale = 0.95 + wave * 0.14;
+    const opacity = 0.32 + wave * 0.26;
     return { opacity, transform: [{ scale }] };
   });
 
   const focusCoreStyle = useAnimatedStyle(() => {
-    const scale = interpolate(focusPulse.value, [0, 1], [0.97, 1.05], Extrapolation.CLAMP);
+    const wave = 0.5 - 0.5 * Math.cos(focusPulse.value * Math.PI * 2);
+    const scale = 0.97 + wave * 0.07;
     return { transform: [{ scale }] };
   });
 
@@ -504,7 +515,6 @@ export default function BreatheScreen({ navigation }: any) {
 
   const handleSelectMode = (nextMode: 'breathing' | 'focus') => {
     if (nextMode === sessionMode) return;
-    triggerSelectionHaptic();
     const toRight = nextMode === 'focus';
     const defaultSecs = toRight ? FOCUS_CYCLES[0].seconds : BREATHE_CYCLES[0].seconds;
 
@@ -535,7 +545,6 @@ export default function BreatheScreen({ navigation }: any) {
   };
 
   const handleToggleChimes = () => {
-    triggerSelectionHaptic();
     const next = !chimesEnabled;
     setChimesEnabled(next);
     saveChimesPref(next);
@@ -549,7 +558,6 @@ export default function BreatheScreen({ navigation }: any) {
   };
 
   const handleSelectDuration = (secs: number) => {
-    triggerSelectionHaptic();
     completedSessionRef.current = false;
     setIsRunning(false);
     setSelectedSeconds(secs);
