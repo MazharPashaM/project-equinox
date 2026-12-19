@@ -18,6 +18,7 @@ import Reanimated, {
   useSharedValue,
   useAnimatedStyle,
   withSpring,
+  withTiming,
   interpolate,
   Extrapolation,
   SharedValue,
@@ -126,6 +127,7 @@ export default function CustomTabBar({ state, navigation }: any) {
   const fromIndex = useSharedValue(state.index);
   const toIndex = useSharedValue(state.index);
   const tabWidthSV = useSharedValue(0);
+  const indicatorOpacitySV = useSharedValue(1);
 
   // FAB & Quick-Log Menu animation
   const fabAnim = useRef(new Animated.Value(0)).current;
@@ -171,6 +173,14 @@ export default function CustomTabBar({ state, navigation }: any) {
     });
   }, [state.index, reduceMotion, activeIndex, fromIndex, toIndex]);
 
+  useEffect(() => {
+    if (reduceMotion) {
+      indicatorOpacitySV.value = isMenuOpen ? 0 : 1;
+      return;
+    }
+    indicatorOpacitySV.value = withTiming(isMenuOpen ? 0 : 1, { duration: 150 });
+  }, [isMenuOpen, reduceMotion, indicatorOpacitySV]);
+
   const handlePillLayout = (e: LayoutChangeEvent) => {
     const measuredWidth = e.nativeEvent.layout.width;
     if (measuredWidth > 0 && measuredWidth !== pillWidth) {
@@ -181,6 +191,7 @@ export default function CustomTabBar({ state, navigation }: any) {
   // Smooth UI-thread translation + single continuous squeeze/squash morph arc
   const slidingContainerStyle = useAnimatedStyle(() => {
     return {
+      opacity: indicatorOpacitySV.value,
       transform: [{ translateX: activeIndex.value * tabWidthSV.value }],
     };
   });
@@ -591,6 +602,7 @@ export default function CustomTabBar({ state, navigation }: any) {
               borderColor: COLORS.tabBarBorder,
               opacity: pillOpacity,
               transform: [{ scale: pillScale }],
+              ...(isMenuOpen ? { elevation: 0, shadowOpacity: 0 } : {}),
             },
           ]}
         >
@@ -610,6 +622,7 @@ export default function CustomTabBar({ state, navigation }: any) {
                   {
                     backgroundColor: COLORS.tabActiveBg,
                     borderColor: COLORS.tabActiveBorder,
+                    ...(isMenuOpen ? { elevation: 0, shadowOpacity: 0 } : {}),
                   },
                   indicatorMorphStyle,
                 ]}
