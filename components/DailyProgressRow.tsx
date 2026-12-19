@@ -195,7 +195,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
       accessibilityLabel={
         'Your Daily Progress. Mood Check-in ' +
         moodCountText +
-        ', Breathing Sessions ' +
+        ', Calm Sessions ' +
         breathingCountText +
         ', Current Streak ' +
         streakText
@@ -312,7 +312,7 @@ export default function DailyProgressRow({ data }: DailyProgressRowProps) {
             numberOfLines={2}
             maxFontSizeMultiplier={1.15}
           >
-            Breathing Sessions
+            Calm Sessions
           </Text>
         </View>
 

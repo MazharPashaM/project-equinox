@@ -846,8 +846,8 @@ export default function HomeScreen({ navigation }: any) {
                 }}
                 reduceMotion={reduceMotion}
                 style={{ flex: 1 }}
-                accessibilityLabel="Breathing. 60 Sec."
-                accessibilityHint="Starts a guided breathing session"
+                accessibilityLabel="Calm Space. 60 Sec."
+                accessibilityHint="Opens Calm Space breathing and focus sessions"
               >
               <LinearGradient
                 colors={
@@ -879,7 +879,7 @@ export default function HomeScreen({ navigation }: any) {
                     numberOfLines={1}
                     maxFontSizeMultiplier={1.2}
                   >
-                    Breathing
+                    Calm Space
                   </Text>
                 </View>
 

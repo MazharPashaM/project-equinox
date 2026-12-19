@@ -1287,13 +1287,13 @@ export default function CheckInScreen({ navigation, route }: any) {
                   onPress={handleBreatheNavigation}
                   activeOpacity={0.8}
                   accessibilityRole="button"
-                  accessibilityLabel="Start Breathing Exercise"
+                  accessibilityLabel="Start Calm Session"
                 >
                   <Text
                     style={[styles.actionPillSecondaryText, { color: COLORS.textPrimary }]}
                     maxFontSizeMultiplier={1.2}
                   >
-                    Breathing Exercise
+                    Calm Session
                   </Text>
                 </TouchableOpacity>
               </Animated.View>
@@ -1330,7 +1330,7 @@ export default function CheckInScreen({ navigation, route }: any) {
             }}
             activeOpacity={0.85}
             accessibilityRole="button"
-            accessibilityLabel="Do a Breathing Exercise"
+            accessibilityLabel="Start a Calm Session"
           >
             <LinearGradient
               colors={ctaGradient}
@@ -1339,7 +1339,7 @@ export default function CheckInScreen({ navigation, route }: any) {
               style={styles.modalPrimaryBtn}
             >
               <Text style={styles.modalPrimaryBtnText} maxFontSizeMultiplier={1.2}>
-                Do a Breathing Exercise
+                Start a Calm Session
               </Text>
             </LinearGradient>
           </TouchableOpacity>

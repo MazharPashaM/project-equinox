@@ -45,7 +45,7 @@ const FIRST_TIME_STEPS: TourStep[] = [
     badge: '1 OF 6 · DAILY PROGRESS',
     title: 'Your Daily Wellness Hub',
     description:
-      'Track today’s mood check-in, breathing sessions, and current streak right here.',
+      'Track today’s mood check-in, calm sessions, and current streak right here.',
     actionHint: 'Tap card or Continue',
     shape: 'rect',
     padding: 8,
@@ -165,7 +165,7 @@ const WHATS_NEW_STEPS: TourStep[] = [
     badge: '4 OF 5 · WHAT’S NEW',
     title: 'Back to Home',
     description:
-      'Press Home to check out the wavy daily progress tracker and redesigned Breathing flow.',
+      'Press Home to check out the wavy daily progress tracker and redesigned Calm Space.',
     actionHint: 'Press Home tab',
     shape: 'rect',
     padding: 4,
@@ -176,10 +176,10 @@ const WHATS_NEW_STEPS: TourStep[] = [
     targetKey: 'home-breathing',
     screen: 'Home',
     badge: '5 OF 5 · WHAT’S NEW',
-    title: 'Full-Screen Breathing',
+    title: 'Calm Space & Focus',
     description:
-      'Press Breathing to pick a duration and try the distraction-free session & completion screen.',
-    actionHint: 'Press Breathing to finish',
+      'Press Calm Space to pick Breathing or Mindful Focus with calming soundscapes.',
+    actionHint: 'Press Calm Space to finish',
     shape: 'rect',
     padding: 8,
     requiresTargetPress: true,

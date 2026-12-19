@@ -883,7 +883,7 @@ export default function ProfileScreen({ navigation }: any) {
               CARD_SHADOW,
               { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
             ]}
-            accessibilityLabel="Breathing Exercises. Take a moment, slow down, and find your balance."
+            accessibilityLabel="Calm Space. Take a moment, slow down, and find your balance."
           >
             <GlassIcon
               name="wind"
@@ -897,7 +897,7 @@ export default function ProfileScreen({ navigation }: any) {
                 style={[styles.toolkitTitle, { color: COLORS.textPrimary }]}
                 maxFontSizeMultiplier={1.25}
               >
-                Breathing Exercises
+                Calm Space
               </Text>
               <Text
                 style={[styles.toolkitDesc, { color: COLORS.textSecondary }]}

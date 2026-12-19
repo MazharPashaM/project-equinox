@@ -50,6 +50,7 @@ import {
 } from '../utils/haptics';
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
+const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 
 const BREATHE_CYCLES = [
   { label: '1 min', seconds: 60 },
@@ -99,6 +100,7 @@ export default function BreatheScreen({ navigation }: any) {
   const [soundscape, setSoundscape] = useState<SoundscapeId>('rain');
   const [chimesEnabled, setChimesEnabled] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
+  const [segmentWidth, setSegmentWidth] = useState(0);
   const audioRef = useRef<CalmAudioController | null>(null);
   const timeLeftRef = useRef(60);
   timeLeftRef.current = timeLeft;
@@ -107,8 +109,12 @@ export default function BreatheScreen({ navigation }: any) {
   const progress = useSharedValue(0);
   const phaseIndexValue = useSharedValue(0);
   const circleScale = useSharedValue(1);
+  const focusPulse = useSharedValue(0);
 
   const screenEntrance = useRef(new Animated.Value(1)).current;
+  const modeSlideAnim = useRef(new Animated.Value(0)).current;
+  const modeContentSlide = useRef(new Animated.Value(0)).current;
+  const modeContentOpacity = useRef(new Animated.Value(1)).current;
   const setupHeaderAnim = useRef(new Animated.Value(1)).current;
   const setupCardAnim = useRef(new Animated.Value(1)).current;
   const setupCtaAnim = useRef(new Animated.Value(1)).current;
@@ -199,8 +205,13 @@ export default function BreatheScreen({ navigation }: any) {
     if (!isRunning) {
       cancelAnimation(progress);
       cancelAnimation(circleScale);
+      cancelAnimation(focusPulse);
       circleScale.value = withTiming(1, {
         duration: 240,
+        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+      });
+      focusPulse.value = withTiming(0, {
+        duration: 320,
         easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
       });
       return;
@@ -213,17 +224,17 @@ export default function BreatheScreen({ navigation }: any) {
         easing: ReanimatedEasing.linear,
       });
       if (!reduceMotion) {
-        circleScale.value = 0.96;
-        circleScale.value = withRepeat(
-          withTiming(1.06, {
-            duration: 4200,
+        focusPulse.value = 0;
+        focusPulse.value = withRepeat(
+          withTiming(1, {
+            duration: 4600,
             easing: ReanimatedEasing.inOut(ReanimatedEasing.sin),
           }),
           -1,
           true
         );
       } else {
-        circleScale.value = 1;
+        focusPulse.value = 0.5;
       }
       return;
     }
@@ -284,6 +295,7 @@ export default function BreatheScreen({ navigation }: any) {
     progress,
     phaseIndexValue,
     circleScale,
+    focusPulse,
     instructionFade,
   ]);
 
@@ -391,6 +403,32 @@ export default function BreatheScreen({ navigation }: any) {
     };
   });
 
+  const focusRadius = 86;
+  const focusCircumference = 2 * Math.PI * focusRadius;
+
+  const focusProgressProps = useAnimatedProps(() => {
+    return {
+      strokeDashoffset: focusCircumference * (1 - Math.min(1, Math.max(0, progress.value))),
+    };
+  });
+
+  const focusOuterRippleStyle = useAnimatedStyle(() => {
+    const scale = interpolate(focusPulse.value, [0, 1], [0.92, 1.14], Extrapolation.CLAMP);
+    const opacity = interpolate(focusPulse.value, [0, 1], [0.22, 0.45], Extrapolation.CLAMP);
+    return { opacity, transform: [{ scale }] };
+  });
+
+  const focusMidRippleStyle = useAnimatedStyle(() => {
+    const scale = interpolate(focusPulse.value, [0, 1], [0.95, 1.09], Extrapolation.CLAMP);
+    const opacity = interpolate(focusPulse.value, [0, 1], [0.34, 0.58], Extrapolation.CLAMP);
+    return { opacity, transform: [{ scale }] };
+  });
+
+  const focusCoreStyle = useAnimatedStyle(() => {
+    const scale = interpolate(focusPulse.value, [0, 1], [0.97, 1.05], Extrapolation.CLAMP);
+    return { transform: [{ scale }] };
+  });
+
   const circleAnimatedStyle = useAnimatedStyle(() => {
     const floatY = interpolate(circleScale.value, [0.92, 1.16], [2, -6], Extrapolation.CLAMP);
     return {
@@ -417,15 +455,67 @@ export default function BreatheScreen({ navigation }: any) {
   const handleSelectMode = (nextMode: 'breathing' | 'focus') => {
     if (nextMode === sessionMode) return;
     triggerSelectionHaptic();
-    configureSmoothLayout(reduceMotion, 200);
-    setSessionMode(nextMode);
-    const defaultSecs = nextMode === 'focus' ? FOCUS_CYCLES[0].seconds : BREATHE_CYCLES[0].seconds;
-    setSelectedSeconds(defaultSecs);
-    setTimeLeft(defaultSecs);
-    if (nextMode === 'focus' && soundscape === 'silent') {
-      setSoundscape('focus');
-      saveSoundscapePref('focus');
+    const toRight = nextMode === 'focus';
+    const defaultSecs = toRight ? FOCUS_CYCLES[0].seconds : BREATHE_CYCLES[0].seconds;
+
+    if (reduceMotion) {
+      modeSlideAnim.setValue(toRight ? 1 : 0);
+      modeContentSlide.setValue(0);
+      modeContentOpacity.setValue(1);
+      setSessionMode(nextMode);
+      setSelectedSeconds(defaultSecs);
+      setTimeLeft(defaultSecs);
+      if (toRight && soundscape === 'silent') {
+        setSoundscape('focus');
+        saveSoundscapePref('focus');
+      }
+      return;
     }
+
+    Animated.spring(modeSlideAnim, {
+      toValue: toRight ? 1 : 0,
+      friction: 8.5,
+      tension: 85,
+      useNativeDriver: true,
+    }).start();
+
+    Animated.parallel([
+      Animated.timing(modeContentOpacity, {
+        toValue: 0,
+        duration: 120,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(modeContentSlide, {
+        toValue: toRight ? -18 : 18,
+        duration: 120,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setSessionMode(nextMode);
+      setSelectedSeconds(defaultSecs);
+      setTimeLeft(defaultSecs);
+      if (toRight && soundscape === 'silent') {
+        setSoundscape('focus');
+        saveSoundscapePref('focus');
+      }
+      modeContentSlide.setValue(toRight ? 22 : -22);
+      Animated.parallel([
+        Animated.timing(modeContentOpacity, {
+          toValue: 1,
+          duration: 210,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(modeContentSlide, {
+          toValue: 0,
+          friction: 9,
+          tension: 78,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    });
   };
 
   const handleSelectSoundscape = (id: SoundscapeId) => {
@@ -540,9 +630,11 @@ export default function BreatheScreen({ navigation }: any) {
   };
 
   const activePhaseColor =
-    currentPhaseIndex === 1 || currentPhaseIndex === 3
-      ? COLORS.accentAmber
-      : COLORS.primaryAccent;
+    sessionMode === 'focus'
+      ? COLORS.primaryAccent
+      : currentPhaseIndex === 1 || currentPhaseIndex === 3
+        ? COLORS.accentAmber
+        : COLORS.primaryAccent;
 
   const topPadding = Math.max(insets.top + 16, 48);
   const bottomPadding = Math.max(insets.bottom + 24, 36);
@@ -589,18 +681,42 @@ export default function BreatheScreen({ navigation }: any) {
                 <Feather name="arrow-left" size={20} color={COLORS.textPrimary} />
               </TouchableOpacity>
               <Text style={[styles.headerTitle, { color: COLORS.textPrimary }]}>
-                {sessionMode === 'focus' ? 'Mindful Focus' : 'Box Breathing'}
+                Calm Space
               </Text>
               <View style={{ width: 42 }} />
             </Animated.View>
 
             <Animated.View style={[styles.setupCenter, getCompletionAnimStyle(setupCardAnim, 18)]}>
               <View
+                onLayout={(e) => {
+                  const w = e.nativeEvent.layout.width;
+                  if (w > 0 && w !== segmentWidth) setSegmentWidth(w);
+                }}
                 style={[
                   styles.modeSegmentWrap,
                   { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
                 ]}
               >
+                {segmentWidth > 0 && (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.modeSegmentIndicator,
+                      {
+                        width: (segmentWidth - 8) / 2,
+                        backgroundColor: COLORS.accentElectricBlue,
+                        transform: [
+                          {
+                            translateX: modeSlideAnim.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [0, (segmentWidth - 8) / 2],
+                            }),
+                          },
+                        ],
+                      },
+                    ]}
+                  />
+                )}
                 {([
                   { id: 'breathing', label: 'Breathing' },
                   { id: 'focus', label: 'Mindful Focus' },
@@ -610,10 +726,7 @@ export default function BreatheScreen({ navigation }: any) {
                     <TouchableOpacity
                       key={m.id}
                       onPress={() => handleSelectMode(m.id)}
-                      style={[
-                        styles.modeSegmentBtn,
-                        active && { backgroundColor: COLORS.accentElectricBlue },
-                      ]}
+                      style={styles.modeSegmentBtn}
                       accessibilityRole="tab"
                       accessibilityState={{ selected: active }}
                     >
@@ -630,130 +743,140 @@ export default function BreatheScreen({ navigation }: any) {
                 })}
               </View>
 
-              <View
+              <Animated.View
                 style={[
-                  styles.setupOrbBadge,
-                  CARD_SHADOW,
+                  styles.modeContentBlock,
                   {
-                    backgroundColor: COLORS.amberSoft,
-                    borderColor: COLORS.amberSoftBorder,
+                    opacity: modeContentOpacity,
+                    transform: [{ translateX: modeContentSlide }],
                   },
                 ]}
               >
-                <Feather
-                  name={sessionMode === 'focus' ? 'headphones' : 'wind'}
-                  size={30}
-                  color={COLORS.accentAmber}
-                />
-              </View>
-              <Text style={[styles.setupTitle, { color: COLORS.textPrimary }]}>
-                {sessionMode === 'focus' ? 'Settle into focus' : 'Choose your duration'}
-              </Text>
-              <Text style={[styles.setupSubtitle, { color: COLORS.textSecondary }]}>
-                {sessionMode === 'focus'
-                  ? 'Calming ambient sound with a gentle focus timer.'
-                  : 'Follow the 4-second rhythm: Inhale, Hold, Exhale, and Rest.'}
-              </Text>
-
-              <View style={styles.presetRow}>
-                {(sessionMode === 'focus' ? FOCUS_CYCLES : BREATHE_CYCLES).map((c) => {
-                  const active = selectedSeconds === c.seconds;
-                  return (
-                    <TouchableOpacity
-                      key={c.seconds}
-                      onPress={() => handleSelectDuration(c.seconds)}
-                      style={[
-                        styles.presetPill,
-                        {
-                          backgroundColor: active
-                            ? COLORS.accentElectricBlue
-                            : COLORS.surfaceCard,
-                          borderColor: active ? COLORS.accentElectricBlue : COLORS.border,
-                        },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text
-                        style={[
-                          styles.presetText,
-                          { color: active ? '#FFFFFF' : COLORS.textSecondary },
-                        ]}
-                      >
-                        {c.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <Text style={[styles.soundSectionLabel, { color: COLORS.textSecondary }]}>
-                SOUNDSCAPE
-              </Text>
-              <View style={styles.soundscapeRow}>
-                {SOUNDSCAPES.map((s) => {
-                  const active = soundscape === s.id;
-                  return (
-                    <TouchableOpacity
-                      key={s.id}
-                      onPress={() => handleSelectSoundscape(s.id)}
-                      style={[
-                        styles.soundChip,
-                        {
-                          backgroundColor: active ? COLORS.amberSoft : COLORS.surfaceCard,
-                          borderColor: active ? COLORS.accentAmber : COLORS.border,
-                        },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={s.label + ' soundscape'}
-                    >
-                      <Feather
-                        name={s.icon}
-                        size={13}
-                        color={active ? COLORS.accentAmber : COLORS.textSecondary}
-                      />
-                      <Text
-                        style={[
-                          styles.soundChipText,
-                          { color: active ? COLORS.accentAmber : COLORS.textSecondary },
-                        ]}
-                      >
-                        {s.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {sessionMode === 'breathing' && (
-                <TouchableOpacity
-                  onPress={handleToggleChimes}
+                <View
                   style={[
-                    styles.chimeTogglePill,
+                    styles.setupOrbBadge,
+                    CARD_SHADOW,
                     {
-                      backgroundColor: chimesEnabled ? COLORS.accentSoft : COLORS.surfaceCard,
-                      borderColor: chimesEnabled ? COLORS.primaryAccent : COLORS.border,
+                      backgroundColor: COLORS.amberSoft,
+                      borderColor: COLORS.amberSoftBorder,
                     },
                   ]}
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: chimesEnabled }}
                 >
                   <Feather
-                    name="bell"
-                    size={13}
-                    color={chimesEnabled ? COLORS.primaryAccent : COLORS.textSecondary}
+                    name={sessionMode === 'focus' ? 'headphones' : 'wind'}
+                    size={30}
+                    color={COLORS.accentAmber}
                   />
-                  <Text
+                </View>
+                <Text style={[styles.setupTitle, { color: COLORS.textPrimary }]}>
+                  {sessionMode === 'focus' ? 'Settle into focus' : 'Choose your duration'}
+                </Text>
+                <Text style={[styles.setupSubtitle, { color: COLORS.textSecondary }]}>
+                  {sessionMode === 'focus'
+                    ? 'Calming ambient sound with a gentle focus timer.'
+                    : 'Follow the 4-second rhythm: Inhale, Hold, Exhale, and Rest.'}
+                </Text>
+
+                <View style={styles.presetRow}>
+                  {(sessionMode === 'focus' ? FOCUS_CYCLES : BREATHE_CYCLES).map((c) => {
+                    const active = selectedSeconds === c.seconds;
+                    return (
+                      <TouchableOpacity
+                        key={c.seconds}
+                        onPress={() => handleSelectDuration(c.seconds)}
+                        style={[
+                          styles.presetPill,
+                          {
+                            backgroundColor: active
+                              ? COLORS.accentElectricBlue
+                              : COLORS.surfaceCard,
+                            borderColor: active ? COLORS.accentElectricBlue : COLORS.border,
+                          },
+                        ]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <Text
+                          style={[
+                            styles.presetText,
+                            { color: active ? '#FFFFFF' : COLORS.textSecondary },
+                          ]}
+                        >
+                          {c.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={[styles.soundSectionLabel, { color: COLORS.textSecondary }]}>
+                  SOUNDSCAPE
+                </Text>
+                <View style={styles.soundscapeRow}>
+                  {SOUNDSCAPES.map((s) => {
+                    const active = soundscape === s.id;
+                    return (
+                      <TouchableOpacity
+                        key={s.id}
+                        onPress={() => handleSelectSoundscape(s.id)}
+                        style={[
+                          styles.soundChip,
+                          {
+                            backgroundColor: active ? COLORS.amberSoft : COLORS.surfaceCard,
+                            borderColor: active ? COLORS.accentAmber : COLORS.border,
+                          },
+                        ]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        accessibilityLabel={s.label + ' soundscape'}
+                      >
+                        <Feather
+                          name={s.icon}
+                          size={13}
+                          color={active ? COLORS.accentAmber : COLORS.textSecondary}
+                        />
+                        <Text
+                          style={[
+                            styles.soundChipText,
+                            { color: active ? COLORS.accentAmber : COLORS.textSecondary },
+                          ]}
+                        >
+                          {s.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {sessionMode === 'breathing' && (
+                  <TouchableOpacity
+                    onPress={handleToggleChimes}
                     style={[
-                      styles.chimeToggleText,
-                      { color: chimesEnabled ? COLORS.primaryAccent : COLORS.textSecondary },
+                      styles.chimeTogglePill,
+                      {
+                        backgroundColor: chimesEnabled ? COLORS.accentSoft : COLORS.surfaceCard,
+                        borderColor: chimesEnabled ? COLORS.primaryAccent : COLORS.border,
+                      },
                     ]}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: chimesEnabled }}
                   >
-                    Inhale / Exhale Chimes: {chimesEnabled ? 'On' : 'Off'}
-                  </Text>
-                </TouchableOpacity>
-              )}
+                    <Feather
+                      name="bell"
+                      size={13}
+                      color={chimesEnabled ? COLORS.primaryAccent : COLORS.textSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.chimeToggleText,
+                        { color: chimesEnabled ? COLORS.primaryAccent : COLORS.textSecondary },
+                      ]}
+                    >
+                      Inhale / Exhale Chimes: {chimesEnabled ? 'On' : 'Off'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </Animated.View>
             </Animated.View>
 
             <Animated.View style={getCompletionAnimStyle(setupCtaAnim, 18)}>
@@ -783,7 +906,7 @@ export default function BreatheScreen({ navigation }: any) {
             <View style={styles.activeTopRow}>
               <View style={{ width: 38 }} />
               <Text style={[styles.activeBadgeText, { color: COLORS.textSecondary }]}>
-                {sessionMode === 'focus' ? 'MINDFUL FOCUS' : 'BOX BREATHING'} ·{' '}
+                {sessionMode === 'focus' ? 'MINDFUL FOCUS' : 'CALM SPACE'} ·{' '}
                 {Math.round(selectedSeconds / 60)} MIN
               </Text>
               <TouchableOpacity
@@ -804,116 +927,204 @@ export default function BreatheScreen({ navigation }: any) {
             </View>
 
             <View style={styles.centerStage}>
-              {/* Rounded-Square Box Breathing Frame + 3D Calm Orb */}
-              <Reanimated.View
-                style={[
-                  styles.boxStage,
-                  { width: circleSize, height: circleSize },
-                  boxFrameAnimatedStyle,
-                ]}
-              >
-                <Svg
-                  width={circleSize}
-                  height={circleSize}
-                  viewBox="0 0 210 210"
-                  style={styles.svgOverlay}
-                >
-                  {/* Track */}
-                  <Path
-                    d={BOX_PATH}
-                    fill="none"
-                    stroke={isDark ? 'rgba(25, 207, 240, 0.16)' : 'rgba(15, 35, 82, 0.08)'}
-                    strokeWidth={13}
-                    strokeLinejoin="round"
-                  />
-                  {/* Soft luminous outer glow on active trace */}
-                  <AnimatedPath
-                    d={BOX_PATH}
-                    fill="none"
-                    stroke={activePhaseColor}
-                    strokeOpacity={0.22}
-                    strokeWidth={20}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeDasharray={pathLength}
-                    animatedProps={progressAnimatedProps}
-                  />
-                  {/* Crisp clockwise progress trace */}
-                  <AnimatedPath
-                    d={BOX_PATH}
-                    fill="none"
-                    stroke={activePhaseColor}
-                    strokeWidth={13}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeDasharray={pathLength}
-                    animatedProps={progressAnimatedProps}
-                  />
-                </Svg>
-
-                {/* Centered 3D-shaded breathing orb with calm closed-eye smile */}
-                <Reanimated.View
+              {sessionMode === 'focus' ? (
+                <View
                   style={[
-                    styles.orbWrap,
-                    {
-                      width: Math.round(circleSize * 0.56),
-                      height: Math.round(circleSize * 0.56),
-                    },
-                    circleAnimatedStyle,
+                    styles.boxStage,
+                    { width: circleSize, height: circleSize },
                   ]}
                 >
-                  <Svg width="100%" height="100%" viewBox="0 0 120 120">
+                  {/* Steady circular progress ring */}
+                  <Svg
+                    width={circleSize}
+                    height={circleSize}
+                    viewBox="0 0 210 210"
+                    style={styles.svgOverlay}
+                  >
                     <Circle
-                      cx={60}
-                      cy={60}
-                      r={54}
-                      fill={isDark ? '#173668' : '#FFFFFF'}
-                      stroke={isDark ? 'rgba(25, 207, 240, 0.28)' : 'rgba(8, 126, 245, 0.16)'}
-                      strokeWidth={2}
-                    />
-                    {/* Lower-right crescent 3D shadow */}
-                    <Path
-                      d="M 101 25 A 54 54 0 0 1 25 101 A 50 50 0 0 0 101 25 Z"
-                      fill={isDark ? 'rgba(5, 13, 38, 0.45)' : 'rgba(8, 126, 245, 0.12)'}
-                    />
-                    {/* Calm closed eyes */}
-                    <Path
-                      d="M 38 44 Q 44 50 50 44"
+                      cx={105}
+                      cy={105}
+                      r={focusRadius}
                       fill="none"
-                      stroke={isDark ? '#19CFF0' : '#087EF5'}
-                      strokeWidth={3}
-                      strokeLinecap="round"
+                      stroke={isDark ? 'rgba(25, 207, 240, 0.14)' : 'rgba(8, 126, 245, 0.10)'}
+                      strokeWidth={10}
                     />
-                    <Path
-                      d="M 70 44 Q 76 50 82 44"
+                    <AnimatedCircle
+                      cx={105}
+                      cy={105}
+                      r={focusRadius}
                       fill="none"
-                      stroke={isDark ? '#19CFF0' : '#087EF5'}
-                      strokeWidth={3}
+                      stroke={COLORS.primaryAccent}
+                      strokeWidth={10}
                       strokeLinecap="round"
-                    />
-                    {/* Gentle serene smile */}
-                    <Path
-                      d="M 52 57 Q 60 62 68 57"
-                      fill="none"
-                      stroke={isDark ? '#FFFFFF' : '#101E42'}
-                      strokeWidth={2.6}
-                      strokeLinecap="round"
+                      strokeDasharray={focusCircumference}
+                      transform="rotate(-90 105 105)"
+                      animatedProps={focusProgressProps}
                     />
                   </Svg>
-                </Reanimated.View>
-              </Reanimated.View>
 
-              {/* Dynamic ground shadow reacting to orb lift */}
-              <Reanimated.View
-                style={[
-                  styles.groundShadow,
-                  {
-                    width: Math.round(circleSize * 0.5),
-                    backgroundColor: isDark ? '#03081B' : 'rgba(15, 35, 82, 0.14)',
-                  },
-                  groundShadowStyle,
-                ]}
-              />
+                  {/* Concentric calming ripple rings */}
+                  <Reanimated.View
+                    style={[
+                      styles.focusRippleRing,
+                      {
+                        width: Math.round(circleSize * 0.64),
+                        height: Math.round(circleSize * 0.64),
+                        borderRadius: Math.round(circleSize * 0.32),
+                        backgroundColor: isDark
+                          ? 'rgba(25, 207, 240, 0.10)'
+                          : 'rgba(8, 126, 245, 0.08)',
+                        borderColor: isDark
+                          ? 'rgba(25, 207, 240, 0.25)'
+                          : 'rgba(8, 126, 245, 0.18)',
+                      },
+                      focusOuterRippleStyle,
+                    ]}
+                  />
+                  <Reanimated.View
+                    style={[
+                      styles.focusRippleRing,
+                      {
+                        width: Math.round(circleSize * 0.46),
+                        height: Math.round(circleSize * 0.46),
+                        borderRadius: Math.round(circleSize * 0.23),
+                        backgroundColor: isDark
+                          ? 'rgba(252, 163, 17, 0.12)'
+                          : 'rgba(252, 163, 17, 0.14)',
+                        borderColor: isDark
+                          ? 'rgba(252, 163, 17, 0.28)'
+                          : 'rgba(252, 163, 17, 0.28)',
+                      },
+                      focusMidRippleStyle,
+                    ]}
+                  />
+                  <Reanimated.View
+                    style={[
+                      styles.focusCoreOrb,
+                      {
+                        backgroundColor: COLORS.surfaceCard,
+                        borderColor: COLORS.amberSoftBorder,
+                      },
+                      focusCoreStyle,
+                    ]}
+                  >
+                    <Feather name="headphones" size={24} color={COLORS.accentAmber} />
+                  </Reanimated.View>
+                </View>
+              ) : (
+                <>
+                  {/* Rounded-Square Box Breathing Frame + 3D Calm Orb */}
+                  <Reanimated.View
+                    style={[
+                      styles.boxStage,
+                      { width: circleSize, height: circleSize },
+                      boxFrameAnimatedStyle,
+                    ]}
+                  >
+                    <Svg
+                      width={circleSize}
+                      height={circleSize}
+                      viewBox="0 0 210 210"
+                      style={styles.svgOverlay}
+                    >
+                      {/* Track */}
+                      <Path
+                        d={BOX_PATH}
+                        fill="none"
+                        stroke={isDark ? 'rgba(25, 207, 240, 0.16)' : 'rgba(15, 35, 82, 0.08)'}
+                        strokeWidth={13}
+                        strokeLinejoin="round"
+                      />
+                      {/* Soft luminous outer glow on active trace */}
+                      <AnimatedPath
+                        d={BOX_PATH}
+                        fill="none"
+                        stroke={activePhaseColor}
+                        strokeOpacity={0.22}
+                        strokeWidth={20}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeDasharray={pathLength}
+                        animatedProps={progressAnimatedProps}
+                      />
+                      {/* Crisp clockwise progress trace */}
+                      <AnimatedPath
+                        d={BOX_PATH}
+                        fill="none"
+                        stroke={activePhaseColor}
+                        strokeWidth={13}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeDasharray={pathLength}
+                        animatedProps={progressAnimatedProps}
+                      />
+                    </Svg>
+
+                    {/* Centered 3D-shaded breathing orb with calm closed-eye smile */}
+                    <Reanimated.View
+                      style={[
+                        styles.orbWrap,
+                        {
+                          width: Math.round(circleSize * 0.56),
+                          height: Math.round(circleSize * 0.56),
+                        },
+                        circleAnimatedStyle,
+                      ]}
+                    >
+                      <Svg width="100%" height="100%" viewBox="0 0 120 120">
+                        <Circle
+                          cx={60}
+                          cy={60}
+                          r={54}
+                          fill={isDark ? '#173668' : '#FFFFFF'}
+                          stroke={isDark ? 'rgba(25, 207, 240, 0.28)' : 'rgba(8, 126, 245, 0.16)'}
+                          strokeWidth={2}
+                        />
+                        {/* Lower-right crescent 3D shadow */}
+                        <Path
+                          d="M 101 25 A 54 54 0 0 1 25 101 A 50 50 0 0 0 101 25 Z"
+                          fill={isDark ? 'rgba(5, 13, 38, 0.45)' : 'rgba(8, 126, 245, 0.12)'}
+                        />
+                        {/* Calm closed eyes */}
+                        <Path
+                          d="M 38 44 Q 44 50 50 44"
+                          fill="none"
+                          stroke={isDark ? '#19CFF0' : '#087EF5'}
+                          strokeWidth={3}
+                          strokeLinecap="round"
+                        />
+                        <Path
+                          d="M 70 44 Q 76 50 82 44"
+                          fill="none"
+                          stroke={isDark ? '#19CFF0' : '#087EF5'}
+                          strokeWidth={3}
+                          strokeLinecap="round"
+                        />
+                        {/* Gentle serene smile */}
+                        <Path
+                          d="M 52 57 Q 60 62 68 57"
+                          fill="none"
+                          stroke={isDark ? '#FFFFFF' : '#101E42'}
+                          strokeWidth={2.6}
+                          strokeLinecap="round"
+                        />
+                      </Svg>
+                    </Reanimated.View>
+                  </Reanimated.View>
+
+                  {/* Dynamic ground shadow reacting to orb lift */}
+                  <Reanimated.View
+                    style={[
+                      styles.groundShadow,
+                      {
+                        width: Math.round(circleSize * 0.5),
+                        backgroundColor: isDark ? '#03081B' : 'rgba(15, 35, 82, 0.14)',
+                      },
+                      groundShadowStyle,
+                    ]}
+                  />
+                </>
+              )}
 
               <Text style={[styles.phaseName, { color: activePhaseColor }]}>
                 {sessionMode === 'focus' ? 'Focus & Calm' : activePhase.name}
@@ -1234,6 +1445,7 @@ const styles = StyleSheet.create({
   primaryBtnText: { color: '#FFFFFF', fontSize: 15.5, fontFamily: 'Manrope_700Bold' },
   modeSegmentWrap: {
     flexDirection: 'row',
+    position: 'relative',
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     padding: 4,
@@ -1241,15 +1453,39 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 280,
   },
+  modeSegmentIndicator: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: RADIUS.pill,
+  },
   modeSegmentBtn: {
     flex: 1,
     paddingVertical: 8,
     borderRadius: RADIUS.pill,
     alignItems: 'center',
+    zIndex: 1,
   },
   modeSegmentText: {
     fontSize: 13,
     fontFamily: 'Manrope_700Bold',
+  },
+  modeContentBlock: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  focusRippleRing: {
+    position: 'absolute',
+    borderWidth: 1.5,
+  },
+  focusCoreOrb: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 1.5,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   soundSectionLabel: {
     fontSize: 10.5,
