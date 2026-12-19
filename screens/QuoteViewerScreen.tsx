@@ -868,6 +868,12 @@ export default function QuoteViewerScreen() {
                   },
                 ]}
               >
+                <Image
+                  source={require('../assets/Equinox Logo.png')}
+                  style={styles.shareCardLogo}
+                  resizeMode="contain"
+                />
+
                 <View style={styles.shareCardBody}>
                   <Text style={[styles.shareCardQuoteMark, { color: COLORS.accentAmber }]}>
                     “
@@ -1073,6 +1079,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingTop: 14,
     paddingBottom: 10,
+  },
+  shareCardLogo: {
+    position: 'absolute',
+    top: 14,
+    right: 22,
+    width: 28,
+    height: 28,
+    borderRadius: 7,
   },
   shareCardBody: {
     flex: 1,
