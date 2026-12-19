@@ -202,6 +202,7 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
 
   const targetsRef = useRef<Record<string, TourTargetNode | null>>({});
   const measureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const steps = useMemo(() => {
     if (activeTour === 'first_time') return FIRST_TIME_STEPS;
@@ -251,7 +252,18 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
 
     node.measureInWindow((x: number, y: number, width: number, height: number) => {
       if (width > 0 && height > 0) {
-        setTargetRect({ x, y, width, height });
+        setTargetRect((prev) => {
+          if (
+            prev &&
+            Math.abs(prev.x - x) < 0.5 &&
+            Math.abs(prev.y - y) < 0.5 &&
+            Math.abs(prev.width - width) < 0.5 &&
+            Math.abs(prev.height - height) < 0.5
+          ) {
+            return prev;
+          }
+          return { x, y, width, height };
+        });
       } else if (attempt < 8) {
         measureTimerRef.current = setTimeout(() => measureKey(key, attempt + 1), 90);
       }
@@ -260,12 +272,18 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
 
   const remeasureActiveTarget = useCallback(() => {
     if (!activeStep) return;
-    // Wait briefly for tab/screen entrance animations to settle
+    // Wait for tab/screen entrance animations to settle, then confirm after longer springs
     const delay = Platform.OS === 'android' ? 340 : 280;
     if (measureTimerRef.current) clearTimeout(measureTimerRef.current);
+    if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+
     measureTimerRef.current = setTimeout(() => {
       measureKey(activeStep.targetKey);
     }, delay);
+
+    settleTimerRef.current = setTimeout(() => {
+      measureKey(activeStep.targetKey);
+    }, 720);
   }, [activeStep, measureKey]);
 
   useEffect(() => {
@@ -278,6 +296,10 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
       if (measureTimerRef.current) {
         clearTimeout(measureTimerRef.current);
         measureTimerRef.current = null;
+      }
+      if (settleTimerRef.current) {
+        clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = null;
       }
     };
   }, [activeStep, remeasureActiveTarget]);

@@ -23,6 +23,9 @@ export default function SpotlightTourOverlay() {
   const insets = useSafeAreaInsets();
 
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [overlaySize, setOverlaySize] = useState({ width: screenW, height: screenH });
+  const [overlayOrigin, setOverlayOrigin] = useState({ x: 0, y: 0 });
+  const overlayRef = useRef<React.ComponentRef<typeof View>>(null);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(0)).current;
 
@@ -48,6 +51,12 @@ export default function SpotlightTourOverlay() {
       fadeAnim.setValue(0);
       return;
     }
+
+    overlayRef.current?.measureInWindow((ox: number, oy: number) => {
+      setOverlayOrigin((prev) =>
+        Math.abs(prev.x - ox) > 0.5 || Math.abs(prev.y - oy) > 0.5 ? { x: ox, y: oy } : prev
+      );
+    });
 
     if (reduceMotion) {
       fadeAnim.setValue(1);
@@ -90,24 +99,26 @@ export default function SpotlightTourOverlay() {
     return null;
   }
 
+  const canvasW = overlaySize.width || screenW;
+  const canvasH = overlaySize.height || screenH;
   const pad = activeStep.padding;
-  const cutoutX = Math.max(0, targetRect.x - pad);
-  const cutoutY = Math.max(0, targetRect.y - pad);
-  const cutoutW = Math.min(screenW - cutoutX, targetRect.width + pad * 2);
-  const cutoutH = Math.min(screenH - cutoutY, targetRect.height + pad * 2);
+  const cutoutX = Math.max(0, targetRect.x - overlayOrigin.x - pad);
+  const cutoutY = Math.max(0, targetRect.y - overlayOrigin.y - pad);
+  const cutoutW = Math.min(canvasW - cutoutX, targetRect.width + pad * 2);
+  const cutoutH = Math.min(canvasH - cutoutY, targetRect.height + pad * 2);
   const cutoutRadius =
     activeStep.shape === 'circle'
       ? Math.max(cutoutW, cutoutH) / 2
       : 18;
 
-  const placeAbove = cutoutY > screenH * 0.45;
-  const cardWidth = Math.min(316, screenW - 36);
+  const placeAbove = cutoutY > canvasH * 0.45;
+  const cardWidth = Math.min(316, canvasW - 36);
   const idealLeft = cutoutX + cutoutW / 2 - cardWidth / 2;
-  const cardLeft = Math.max(18, Math.min(screenW - cardWidth - 18, idealLeft));
+  const cardLeft = Math.max(18, Math.min(canvasW - cardWidth - 18, idealLeft));
 
   const cardPositionStyle = placeAbove
-    ? { bottom: Math.max(insets.bottom + 16, screenH - cutoutY + 14) }
-    : { top: Math.min(screenH - 220, cutoutY + cutoutH + 14) };
+    ? { bottom: Math.max(insets.bottom + 16, canvasH - cutoutY + 14) }
+    : { top: Math.min(canvasH - 220, cutoutY + cutoutH + 14) };
 
   const pulseScale = pulseAnim.interpolate({
     inputRange: [0, 1],
@@ -120,14 +131,25 @@ export default function SpotlightTourOverlay() {
 
   return (
     <Animated.View
+      ref={overlayRef}
+      collapsable={false}
+      onLayout={(e) => {
+        const { width: w, height: h } = e.nativeEvent.layout;
+        if (w > 0 && h > 0) {
+          setOverlaySize({ width: w, height: h });
+        }
+        overlayRef.current?.measureInWindow((ox: number, oy: number) => {
+          setOverlayOrigin({ x: ox, y: oy });
+        });
+      }}
       style={[styles.overlayRoot, { opacity: fadeAnim }]}
       pointerEvents="box-none"
     >
       {/* Dimmed spotlight mask */}
-      <Svg width={screenW} height={screenH} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Svg width={canvasW} height={canvasH} style={StyleSheet.absoluteFill} pointerEvents="none">
         <Defs>
           <Mask id="tourSpotlightMask">
-            <Rect x="0" y="0" width={screenW} height={screenH} fill="white" />
+            <Rect x="0" y="0" width={canvasW} height={canvasH} fill="white" />
             <Rect
               x={cutoutX}
               y={cutoutY}
@@ -142,8 +164,8 @@ export default function SpotlightTourOverlay() {
         <Rect
           x="0"
           y="0"
-          width={screenW}
-          height={screenH}
+          width={canvasW}
+          height={canvasH}
           fill={isDark ? 'rgba(4, 10, 32, 0.78)' : 'rgba(7, 16, 57, 0.62)'}
           mask="url(#tourSpotlightMask)"
         />
