@@ -18,6 +18,7 @@ import Reanimated, {
   useSharedValue,
   useAnimatedProps,
   useAnimatedStyle,
+  withRepeat,
   withTiming,
   Easing as ReanimatedEasing,
   cancelAnimation,
@@ -25,6 +26,14 @@ import Reanimated, {
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, useTheme, AmbientBackground } from '../theme';
 import { trackTrialAction } from '../utils/trialTelemetry';
+import {
+  CalmAudioController,
+  SOUNDSCAPES,
+  SoundscapeId,
+  loadCalmAudioPrefs,
+  saveChimesPref,
+  saveSoundscapePref,
+} from '../utils/calmAudio';
 import {
   SENSITIVE_STORAGE_KEYS,
   getSensitiveItem,
@@ -42,10 +51,16 @@ import {
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 
-const CYCLES = [
+const BREATHE_CYCLES = [
   { label: '1 min', seconds: 60 },
   { label: '2 min', seconds: 120 },
   { label: '3 min', seconds: 180 },
+];
+
+const FOCUS_CYCLES = [
+  { label: '5 min', seconds: 300 },
+  { label: '10 min', seconds: 600 },
+  { label: '15 min', seconds: 900 },
 ];
 
 const PHASES = [
@@ -75,11 +90,18 @@ export default function BreatheScreen({ navigation }: any) {
   const { width, height, contentMaxWidth, horizontalPadding } = useResponsiveLayout();
   const circleSize = Math.min(220, Math.round(width * 0.56), Math.round(height * 0.29));
 
+  const [sessionMode, setSessionMode] = useState<'breathing' | 'focus'>('breathing');
   const [selectedSeconds, setSelectedSeconds] = useState(60);
   const [timeLeft, setTimeLeft] = useState(60);
   const [stage, setStage] = useState<'setup' | 'active' | 'completed'>('setup');
   const [isRunning, setIsRunning] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [soundscape, setSoundscape] = useState<SoundscapeId>('rain');
+  const [chimesEnabled, setChimesEnabled] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
+  const audioRef = useRef<CalmAudioController | null>(null);
+  const timeLeftRef = useRef(60);
+  timeLeftRef.current = timeLeft;
 
   const [pathLength] = useState(BOX_PERIMETER);
   const progress = useSharedValue(0);
@@ -104,9 +126,24 @@ export default function BreatheScreen({ navigation }: any) {
         if (mounted) setReduceMotion(enabled);
       })
       .catch(() => {});
+    loadCalmAudioPrefs()
+      .then((prefs) => {
+        if (!mounted) return;
+        setSoundscape(prefs.soundscape);
+        setChimesEnabled(prefs.chimesEnabled);
+      })
+      .catch(() => {});
     return () => {
       mounted = false;
+      audioRef.current?.dispose();
     };
+  }, []);
+
+  const getAudio = useCallback(() => {
+    if (!audioRef.current) {
+      audioRef.current = new CalmAudioController();
+    }
+    return audioRef.current;
   }, []);
 
   useFocusEffect(
@@ -138,6 +175,10 @@ export default function BreatheScreen({ navigation }: any) {
           Animated.spring(setupCtaAnim, { toValue: 1, friction: 8.5, tension: 65, useNativeDriver: true }),
         ]),
       ]).start();
+
+      return () => {
+        audioRef.current?.dispose();
+      };
     }, [reduceMotion, screenEntrance, setupHeaderAnim, setupCardAnim, setupCtaAnim, selectedSeconds])
   );
 
@@ -165,7 +206,36 @@ export default function BreatheScreen({ navigation }: any) {
       return;
     }
 
+    if (sessionMode === 'focus') {
+      phaseIndexValue.value = 0;
+      progress.value = withTiming(1, {
+        duration: Math.max(1000, timeLeftRef.current * 1000),
+        easing: ReanimatedEasing.linear,
+      });
+      if (!reduceMotion) {
+        circleScale.value = 0.96;
+        circleScale.value = withRepeat(
+          withTiming(1.06, {
+            duration: 4200,
+            easing: ReanimatedEasing.inOut(ReanimatedEasing.sin),
+          }),
+          -1,
+          true
+        );
+      } else {
+        circleScale.value = 1;
+      }
+      return;
+    }
+
     triggerImpactHaptic('light');
+    if (chimesEnabled && !isMuted) {
+      if (currentPhaseIndex === 0) {
+        getAudio().playPhaseChime('inhale');
+      } else if (currentPhaseIndex === 2) {
+        getAudio().playPhaseChime('exhale');
+      }
+    }
     if (!reduceMotion) {
       instructionFade.setValue(0.35);
       Animated.timing(instructionFade, {
@@ -202,7 +272,20 @@ export default function BreatheScreen({ navigation }: any) {
         easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
       });
     }
-  }, [isRunning, currentPhaseIndex, activePhase.duration, reduceMotion, progress, phaseIndexValue, circleScale, instructionFade]);
+  }, [
+    isRunning,
+    sessionMode,
+    currentPhaseIndex,
+    activePhase.duration,
+    reduceMotion,
+    chimesEnabled,
+    isMuted,
+    getAudio,
+    progress,
+    phaseIndexValue,
+    circleScale,
+    instructionFade,
+  ]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -247,6 +330,7 @@ export default function BreatheScreen({ navigation }: any) {
 
   useEffect(() => {
     if (stage !== 'completed') return;
+    getAudio().stopAmbient();
     if (reduceMotion) {
       completionOpacity.setValue(1);
       completionTitleAnim.setValue(1);
@@ -290,6 +374,7 @@ export default function BreatheScreen({ navigation }: any) {
   }, [
     stage,
     reduceMotion,
+    getAudio,
     completionOpacity,
     completionTitleAnim,
     completionSubAnim,
@@ -297,7 +382,10 @@ export default function BreatheScreen({ navigation }: any) {
   ]);
 
   const progressAnimatedProps = useAnimatedProps(() => {
-    const totalProgress = (phaseIndexValue.value + progress.value) / PHASES.length;
+    const totalProgress =
+      sessionMode === 'focus'
+        ? progress.value
+        : (phaseIndexValue.value + progress.value) / PHASES.length;
     return {
       strokeDashoffset: pathLength * (1 - Math.min(1, Math.max(0, totalProgress))),
     };
@@ -326,6 +414,40 @@ export default function BreatheScreen({ navigation }: any) {
     };
   });
 
+  const handleSelectMode = (nextMode: 'breathing' | 'focus') => {
+    if (nextMode === sessionMode) return;
+    triggerSelectionHaptic();
+    configureSmoothLayout(reduceMotion, 200);
+    setSessionMode(nextMode);
+    const defaultSecs = nextMode === 'focus' ? FOCUS_CYCLES[0].seconds : BREATHE_CYCLES[0].seconds;
+    setSelectedSeconds(defaultSecs);
+    setTimeLeft(defaultSecs);
+    if (nextMode === 'focus' && soundscape === 'silent') {
+      setSoundscape('focus');
+      saveSoundscapePref('focus');
+    }
+  };
+
+  const handleSelectSoundscape = (id: SoundscapeId) => {
+    triggerSelectionHaptic();
+    setSoundscape(id);
+    saveSoundscapePref(id);
+  };
+
+  const handleToggleChimes = () => {
+    triggerSelectionHaptic();
+    const next = !chimesEnabled;
+    setChimesEnabled(next);
+    saveChimesPref(next);
+  };
+
+  const handleToggleMute = () => {
+    triggerSelectionHaptic();
+    const next = !isMuted;
+    setIsMuted(next);
+    getAudio().setMuted(next);
+  };
+
   const handleSelectDuration = (secs: number) => {
     triggerSelectionHaptic();
     completedSessionRef.current = false;
@@ -344,6 +466,8 @@ export default function BreatheScreen({ navigation }: any) {
     configureSmoothLayout(reduceMotion, 240);
     setStage('active');
     setIsRunning(true);
+    getAudio().setMuted(isMuted);
+    getAudio().startAmbient(soundscape);
     trackTrialAction('breathe_started', { durationSeconds: selectedSeconds });
   };
 
@@ -351,6 +475,11 @@ export default function BreatheScreen({ navigation }: any) {
     triggerImpactHaptic('light');
     const nextRunning = !isRunning;
     setIsRunning(nextRunning);
+    if (nextRunning) {
+      getAudio().startAmbient(soundscape);
+    } else {
+      getAudio().pauseAmbient();
+    }
     trackTrialAction(nextRunning ? 'breathe_resumed' : 'breathe_paused', {
       durationSeconds: selectedSeconds,
       remainingSeconds: timeLeft,
@@ -360,6 +489,7 @@ export default function BreatheScreen({ navigation }: any) {
   const handleEndSession = () => {
     triggerImpactHaptic('light');
     setIsRunning(false);
+    getAudio().stopAmbient();
     completedSessionRef.current = false;
     progress.value = 0;
     phaseIndexValue.value = 0;
@@ -459,12 +589,47 @@ export default function BreatheScreen({ navigation }: any) {
                 <Feather name="arrow-left" size={20} color={COLORS.textPrimary} />
               </TouchableOpacity>
               <Text style={[styles.headerTitle, { color: COLORS.textPrimary }]}>
-                Box Breathing
+                {sessionMode === 'focus' ? 'Mindful Focus' : 'Box Breathing'}
               </Text>
               <View style={{ width: 42 }} />
             </Animated.View>
 
             <Animated.View style={[styles.setupCenter, getCompletionAnimStyle(setupCardAnim, 18)]}>
+              <View
+                style={[
+                  styles.modeSegmentWrap,
+                  { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                ]}
+              >
+                {([
+                  { id: 'breathing', label: 'Breathing' },
+                  { id: 'focus', label: 'Mindful Focus' },
+                ] as const).map((m) => {
+                  const active = sessionMode === m.id;
+                  return (
+                    <TouchableOpacity
+                      key={m.id}
+                      onPress={() => handleSelectMode(m.id)}
+                      style={[
+                        styles.modeSegmentBtn,
+                        active && { backgroundColor: COLORS.accentElectricBlue },
+                      ]}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text
+                        style={[
+                          styles.modeSegmentText,
+                          { color: active ? '#FFFFFF' : COLORS.textSecondary },
+                        ]}
+                      >
+                        {m.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
               <View
                 style={[
                   styles.setupOrbBadge,
@@ -475,17 +640,23 @@ export default function BreatheScreen({ navigation }: any) {
                   },
                 ]}
               >
-                <Feather name="wind" size={34} color={COLORS.accentAmber} />
+                <Feather
+                  name={sessionMode === 'focus' ? 'headphones' : 'wind'}
+                  size={30}
+                  color={COLORS.accentAmber}
+                />
               </View>
               <Text style={[styles.setupTitle, { color: COLORS.textPrimary }]}>
-                Choose your duration
+                {sessionMode === 'focus' ? 'Settle into focus' : 'Choose your duration'}
               </Text>
               <Text style={[styles.setupSubtitle, { color: COLORS.textSecondary }]}>
-                Follow the 4-second rhythm: Inhale, Hold, Exhale, and Rest.
+                {sessionMode === 'focus'
+                  ? 'Calming ambient sound with a gentle focus timer.'
+                  : 'Follow the 4-second rhythm: Inhale, Hold, Exhale, and Rest.'}
               </Text>
 
               <View style={styles.presetRow}>
-                {CYCLES.map((c) => {
+                {(sessionMode === 'focus' ? FOCUS_CYCLES : BREATHE_CYCLES).map((c) => {
                   const active = selectedSeconds === c.seconds;
                   return (
                     <TouchableOpacity
@@ -515,6 +686,74 @@ export default function BreatheScreen({ navigation }: any) {
                   );
                 })}
               </View>
+
+              <Text style={[styles.soundSectionLabel, { color: COLORS.textSecondary }]}>
+                SOUNDSCAPE
+              </Text>
+              <View style={styles.soundscapeRow}>
+                {SOUNDSCAPES.map((s) => {
+                  const active = soundscape === s.id;
+                  return (
+                    <TouchableOpacity
+                      key={s.id}
+                      onPress={() => handleSelectSoundscape(s.id)}
+                      style={[
+                        styles.soundChip,
+                        {
+                          backgroundColor: active ? COLORS.amberSoft : COLORS.surfaceCard,
+                          borderColor: active ? COLORS.accentAmber : COLORS.border,
+                        },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={s.label + ' soundscape'}
+                    >
+                      <Feather
+                        name={s.icon}
+                        size={13}
+                        color={active ? COLORS.accentAmber : COLORS.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.soundChipText,
+                          { color: active ? COLORS.accentAmber : COLORS.textSecondary },
+                        ]}
+                      >
+                        {s.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {sessionMode === 'breathing' && (
+                <TouchableOpacity
+                  onPress={handleToggleChimes}
+                  style={[
+                    styles.chimeTogglePill,
+                    {
+                      backgroundColor: chimesEnabled ? COLORS.accentSoft : COLORS.surfaceCard,
+                      borderColor: chimesEnabled ? COLORS.primaryAccent : COLORS.border,
+                    },
+                  ]}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: chimesEnabled }}
+                >
+                  <Feather
+                    name="bell"
+                    size={13}
+                    color={chimesEnabled ? COLORS.primaryAccent : COLORS.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.chimeToggleText,
+                      { color: chimesEnabled ? COLORS.primaryAccent : COLORS.textSecondary },
+                    ]}
+                  >
+                    Inhale / Exhale Chimes: {chimesEnabled ? 'On' : 'Off'}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </Animated.View>
 
             <Animated.View style={getCompletionAnimStyle(setupCtaAnim, 18)}>
@@ -526,10 +765,14 @@ export default function BreatheScreen({ navigation }: any) {
                 ]}
                 activeOpacity={0.88}
                 accessibilityRole="button"
-                accessibilityLabel="Start breathing session"
+                accessibilityLabel={
+                  sessionMode === 'focus' ? 'Start focus session' : 'Start breathing session'
+                }
               >
                 <Feather name="play" size={18} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>Start Breathing</Text>
+                <Text style={styles.primaryBtnText}>
+                  {sessionMode === 'focus' ? 'Start Focus' : 'Start Breathing'}
+                </Text>
               </TouchableOpacity>
             </Animated.View>
           </>
@@ -538,9 +781,26 @@ export default function BreatheScreen({ navigation }: any) {
         {stage === 'active' && (
           <>
             <View style={styles.activeTopRow}>
+              <View style={{ width: 38 }} />
               <Text style={[styles.activeBadgeText, { color: COLORS.textSecondary }]}>
-                BOX BREATHING · {Math.round(selectedSeconds / 60)} MIN
+                {sessionMode === 'focus' ? 'MINDFUL FOCUS' : 'BOX BREATHING'} ·{' '}
+                {Math.round(selectedSeconds / 60)} MIN
               </Text>
+              <TouchableOpacity
+                onPress={handleToggleMute}
+                style={[
+                  styles.muteBtn,
+                  { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={isMuted ? 'Unmute audio' : 'Mute audio'}
+              >
+                <Feather
+                  name={isMuted || soundscape === 'silent' ? 'volume-x' : 'volume-2'}
+                  size={16}
+                  color={isMuted || soundscape === 'silent' ? COLORS.textMuted : COLORS.accentAmber}
+                />
+              </TouchableOpacity>
             </View>
 
             <View style={styles.centerStage}>
@@ -656,7 +916,7 @@ export default function BreatheScreen({ navigation }: any) {
               />
 
               <Text style={[styles.phaseName, { color: activePhaseColor }]}>
-                {activePhase.name}
+                {sessionMode === 'focus' ? 'Focus & Calm' : activePhase.name}
               </Text>
               <Text style={[styles.clockText, { color: COLORS.textPrimary }]}>
                 {formatClock(timeLeft)}
@@ -668,7 +928,9 @@ export default function BreatheScreen({ navigation }: any) {
                   { color: COLORS.textSecondary, opacity: instructionFade },
                 ]}
               >
-                {activePhase.instruction}
+                {sessionMode === 'focus'
+                  ? 'Stay present with the ambient soundscape.'
+                  : activePhase.instruction}
               </Animated.Text>
             </View>
 
@@ -737,7 +999,7 @@ export default function BreatheScreen({ navigation }: any) {
                 accessibilityRole="header"
                 maxFontSizeMultiplier={1.25}
               >
-                Breathing completed!
+                {sessionMode === 'focus' ? 'Focus session complete!' : 'Breathing completed!'}
               </Animated.Text>
 
               <Animated.Text
@@ -842,7 +1104,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   activeTopRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingTop: 6,
   },
   activeBadgeText: {
@@ -968,4 +1232,72 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.lg,
   },
   primaryBtnText: { color: '#FFFFFF', fontSize: 15.5, fontFamily: 'Manrope_700Bold' },
+  modeSegmentWrap: {
+    flexDirection: 'row',
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    padding: 4,
+    marginBottom: 20,
+    width: '100%',
+    maxWidth: 280,
+  },
+  modeSegmentBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+  },
+  modeSegmentText: {
+    fontSize: 13,
+    fontFamily: 'Manrope_700Bold',
+  },
+  soundSectionLabel: {
+    fontSize: 10.5,
+    fontFamily: 'Manrope_800ExtraBold',
+    letterSpacing: 1.1,
+    marginTop: 22,
+    marginBottom: 10,
+  },
+  soundscapeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    width: '100%',
+  },
+  soundChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
+  soundChipText: {
+    fontSize: 12.5,
+    fontFamily: 'Manrope_700Bold',
+  },
+  chimeTogglePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    marginTop: 14,
+  },
+  chimeToggleText: {
+    fontSize: 12,
+    fontFamily: 'Manrope_700Bold',
+  },
+  muteBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
 });
