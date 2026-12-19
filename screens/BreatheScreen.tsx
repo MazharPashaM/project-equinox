@@ -117,6 +117,9 @@ export default function BreatheScreen({ navigation }: any) {
   const segmentWidthSV = useSharedValue(0);
 
   const screenEntrance = useRef(new Animated.Value(1)).current;
+  const stageOpacity = useRef(new Animated.Value(1)).current;
+  const stageTranslateY = useRef(new Animated.Value(0)).current;
+  const stageTransitioningRef = useRef(false);
   const setupHeaderAnim = useRef(new Animated.Value(1)).current;
   const setupCardAnim = useRef(new Animated.Value(1)).current;
   const setupCtaAnim = useRef(new Animated.Value(1)).current;
@@ -565,18 +568,78 @@ export default function BreatheScreen({ navigation }: any) {
     trackTrialAction('breathe_duration_selected', { durationSeconds: secs });
   };
 
+  const transitionToStage = useCallback(
+    (
+      nextStage: 'setup' | 'active' | 'completed',
+      beforeSwap?: () => void,
+      fadeOutMs = 320,
+      fadeInMs = 420
+    ) => {
+      if (stageTransitioningRef.current) return;
+      if (reduceMotion) {
+        beforeSwap?.();
+        stageOpacity.setValue(1);
+        stageTranslateY.setValue(0);
+        setStage(nextStage);
+        return;
+      }
+
+      stageTransitioningRef.current = true;
+      Animated.parallel([
+        Animated.timing(stageOpacity, {
+          toValue: 0,
+          duration: fadeOutMs,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(stageTranslateY, {
+          toValue: 12,
+          duration: fadeOutMs,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        beforeSwap?.();
+        setStage(nextStage);
+        stageTranslateY.setValue(-10);
+        Animated.parallel([
+          Animated.timing(stageOpacity, {
+            toValue: 1,
+            duration: fadeInMs,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.timing(stageTranslateY, {
+            toValue: 0,
+            duration: fadeInMs,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          stageTransitioningRef.current = false;
+        });
+      });
+    },
+    [reduceMotion, stageOpacity, stageTranslateY]
+  );
+
   const handleStartSession = () => {
     triggerImpactHaptic('light');
     completedSessionRef.current = false;
     setTimeLeft(selectedSeconds);
     progress.value = 0;
     phaseIndexValue.value = 0;
-    configureSmoothLayout(reduceMotion, 240);
-    setStage('active');
-    setIsRunning(true);
     getAudio().setMuted(isMuted);
     getAudio().startAmbient(soundscape);
     trackTrialAction('breathe_started', { durationSeconds: selectedSeconds });
+    transitionToStage(
+      'active',
+      () => {
+        setIsRunning(true);
+      },
+      220,
+      360
+    );
   };
 
   const handleTogglePause = () => {
@@ -599,26 +662,36 @@ export default function BreatheScreen({ navigation }: any) {
     setIsRunning(false);
     getAudio().stopAmbient();
     completedSessionRef.current = false;
-    progress.value = 0;
-    phaseIndexValue.value = 0;
-    setTimeLeft(selectedSeconds);
-    configureSmoothLayout(reduceMotion, 240);
-    setStage('setup');
     trackTrialAction('breathe_ended_early', {
       durationSeconds: selectedSeconds,
       remainingSeconds: timeLeft,
     });
+    transitionToStage(
+      'setup',
+      () => {
+        progress.value = 0;
+        phaseIndexValue.value = 0;
+        setTimeLeft(selectedSeconds);
+      },
+      360,
+      460
+    );
   };
 
   const handlePracticeAgain = () => {
     triggerImpactHaptic('light');
     completedSessionRef.current = false;
-    progress.value = 0;
-    phaseIndexValue.value = 0;
-    setTimeLeft(selectedSeconds);
-    configureSmoothLayout(reduceMotion, 240);
-    setStage('setup');
     trackTrialAction('breathe_restarted', { durationSeconds: selectedSeconds });
+    transitionToStage(
+      'setup',
+      () => {
+        progress.value = 0;
+        phaseIndexValue.value = 0;
+        setTimeLeft(selectedSeconds);
+      },
+      320,
+      440
+    );
   };
 
   const handleReturnHome = () => {
@@ -671,13 +744,16 @@ export default function BreatheScreen({ navigation }: any) {
             maxWidth: contentMaxWidth,
             width: '100%',
             alignSelf: 'center',
-            opacity: screenEntrance,
+            opacity: Animated.multiply(screenEntrance, stageOpacity),
             transform: [
               {
-                translateY: screenEntrance.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [14, 0],
-                }),
+                translateY: Animated.add(
+                  screenEntrance.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [14, 0],
+                  }),
+                  stageTranslateY
+                ),
               },
             ],
           },
