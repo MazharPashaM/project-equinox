@@ -427,17 +427,17 @@ export default function TrendScreen() {
         Animated.parallel([
           Animated.timing(slideAnim, {
             toValue: 0,
-            duration: 360,
+            duration: 300,
             easing: Easing.bezier(0.22, 1, 0.36, 1),
             useNativeDriver: true,
           }),
           Animated.stagger(
-            85,
+            60,
             entranceAnims.map((a) =>
-              Animated.spring(a, {
+              Animated.timing(a, {
                 toValue: 1,
-                friction: 8.5,
-                tension: 65,
+                duration: 300,
+                easing: Easing.out(Easing.cubic),
                 useNativeDriver: true,
               })
             )
@@ -673,22 +673,31 @@ export default function TrendScreen() {
     ],
   };
 
-  const getEntranceStyle = (anim: Animated.Value, distance = 16) => ({
+  const getEntranceStyle = (anim: Animated.Value, distance = 14, withScale = true) => ({
     opacity: anim,
-    transform: [
-      {
-        translateY: anim.interpolate({
-          inputRange: [0, 1],
-          outputRange: [distance, 0],
-        }),
-      },
-      {
-        scale: anim.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0.94, 1],
-        }),
-      },
-    ],
+    transform: withScale
+      ? [
+          {
+            translateY: anim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [distance, 0],
+            }),
+          },
+          {
+            scale: anim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0.96, 1],
+            }),
+          },
+        ]
+      : [
+          {
+            translateY: anim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [distance, 0],
+            }),
+          },
+        ],
   });
 
   const chartViewportWidth = Math.max(200, width - 96);
@@ -865,7 +874,7 @@ export default function TrendScreen() {
 
           {/* Period Pills + Mood Over Time + Mood Distribution */}
           <Animated.View
-            style={[getEntranceStyle(animChart, 14), isSelectionMode && { opacity: 0.35 }]}
+            style={[getEntranceStyle(animChart, 12, false), isSelectionMode && { opacity: 0.35 }]}
           >
             <View style={styles.periodRow}>
               {ANALYTICS_PERIODS.map((p) => {

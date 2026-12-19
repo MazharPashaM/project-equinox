@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, TextStyle, StyleProp } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 
@@ -21,20 +21,24 @@ export default function AnimatedCountUp({
 }: AnimatedCountUpProps) {
   const isFocused = useIsFocused();
   const [displayValue, setDisplayValue] = useState(value);
+  const lastRenderedRef = useRef(value);
 
   useEffect(() => {
     if (!isFocused) return;
     if (reduceMotion) {
+      lastRenderedRef.current = value;
       setDisplayValue(value);
       return;
     }
 
     const endVal = Math.max(0, Math.round(value));
     if (endVal === 0) {
+      lastRenderedRef.current = 0;
       setDisplayValue(0);
       return;
     }
 
+    lastRenderedRef.current = 0;
     setDisplayValue(0);
     const startTime = Date.now();
     let rafId: number;
@@ -45,7 +49,11 @@ export default function AnimatedCountUp({
       // Smooth quartic ease-out so final digits decelerate noticeably
       const eased = 1 - Math.pow(1 - t, 4);
       const current = Math.round(endVal * eased);
-      setDisplayValue(current);
+      // Only trigger a React render when the displayed integer actually changes
+      if (current !== lastRenderedRef.current) {
+        lastRenderedRef.current = current;
+        setDisplayValue(current);
+      }
 
       if (t < 1) {
         rafId = requestAnimationFrame(tick);
