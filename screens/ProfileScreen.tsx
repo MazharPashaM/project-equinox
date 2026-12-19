@@ -16,7 +16,7 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { RADIUS, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
-import { useTour } from '../context/TourContext';
+import { useTour, useTourTarget } from '../context/TourContext';
 import AnimatedSwitch from '../components/AnimatedSwitch';
 import AnimatedCountUp from '../components/AnimatedCountUp';
 import {
@@ -178,7 +178,8 @@ export default function ProfileScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
-  const { startTour } = useTour();
+  const { startTour, isTourActive } = useTour();
+  const supportTargetRef = useTourTarget('profile-support');
 
   const [nickname, setNickname] = useState('Explorer');
   const [stats, setStats] = useState({ checkins: 0, reflections: 0, positive: 0 });
@@ -323,7 +324,7 @@ export default function ProfileScreen({ navigation }: any) {
         animErase,
       ];
 
-      if (reduceMotion) {
+      if (reduceMotion || isTourActive) {
         animBg.setValue(0);
         sectionAnims.forEach((a) => a.setValue(1));
       } else {
@@ -366,6 +367,7 @@ export default function ProfileScreen({ navigation }: any) {
     }, [
       loadData,
       reduceMotion,
+      isTourActive,
       width,
       animBg,
       animHeader,
@@ -857,41 +859,43 @@ export default function ProfileScreen({ navigation }: any) {
             </View>
           </TactilePress>
 
-          <TactilePress
-            reduceMotion={reduceMotion}
-            onPress={() => {
-              trackTrialAction('emergency_contacts_opened');
-              navigation.navigate('Counsellor');
-            }}
-            style={[
-              styles.toolkitCard,
-              CARD_SHADOW,
-              { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-            ]}
-            accessibilityLabel="Emergency Contacts. Your trusted support, always within reach."
-          >
-            <GlassIcon
-              name="phone"
-              color={COLORS.accentAmber}
-              bgColor={COLORS.amberSoft}
-              borderColor={isDark ? COLORS.amberSoftBorder : 'transparent'}
-              size={22}
-            />
-            <View style={styles.toolkitTextCol}>
-              <Text
-                style={[styles.toolkitTitle, { color: COLORS.textPrimary }]}
-                maxFontSizeMultiplier={1.25}
-              >
-                Emergency Contacts
-              </Text>
-              <Text
-                style={[styles.toolkitDesc, { color: COLORS.textSecondary }]}
-                maxFontSizeMultiplier={1.25}
-              >
-                Your trusted support, always within reach.
-              </Text>
-            </View>
-          </TactilePress>
+          <View ref={supportTargetRef} collapsable={false}>
+            <TactilePress
+              reduceMotion={reduceMotion}
+              onPress={() => {
+                trackTrialAction('emergency_contacts_opened');
+                navigation.navigate('Counsellor');
+              }}
+              style={[
+                styles.toolkitCard,
+                CARD_SHADOW,
+                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+              ]}
+              accessibilityLabel="Emergency Contacts. Your trusted support, always within reach."
+            >
+              <GlassIcon
+                name="phone"
+                color={COLORS.accentAmber}
+                bgColor={COLORS.amberSoft}
+                borderColor={isDark ? COLORS.amberSoftBorder : 'transparent'}
+                size={22}
+              />
+              <View style={styles.toolkitTextCol}>
+                <Text
+                  style={[styles.toolkitTitle, { color: COLORS.textPrimary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Emergency Contacts
+                </Text>
+                <Text
+                  style={[styles.toolkitDesc, { color: COLORS.textSecondary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Your trusted support, always within reach.
+                </Text>
+              </View>
+            </TactilePress>
+          </View>
 
           <TactilePress
             reduceMotion={reduceMotion}

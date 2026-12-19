@@ -661,6 +661,8 @@ export default function CustomTabBar({ state, navigation }: any) {
                 completeTourStep('whats_new_trend_tab');
               } else if (route.name === 'Profile' && isStepActive('tab_profile')) {
                 completeTourStep('tab_profile');
+              } else if (route.name === 'Profile' && isStepActive('whats_new_profile_tab')) {
+                completeTourStep('whats_new_profile_tab');
               } else if (route.name === 'Home' && isStepActive('whats_new_home_tab')) {
                 completeTourStep('whats_new_home_tab');
               }
