@@ -307,6 +307,7 @@ export default function QuoteViewerScreen() {
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
 
   const topOverlayPadding = Math.max(insets.top + 16, 36);
+  const shareButtonTop = topOverlayPadding + 4;
   const pillBottomOffset = Math.max(insets.bottom, 12) + 88;
   const activeQuote = quotes[activeQuoteIndex] ?? quotes[0];
 
@@ -608,7 +609,7 @@ export default function QuoteViewerScreen() {
               style={[
                 styles.shareButtonWrapper,
                 {
-                  top: topOverlayPadding - 10,
+                  top: shareButtonTop,
                   shadowColor: isDark ? '#000000' : COLORS.cardShadowColor,
                   shadowOpacity: isDark ? 0.35 : 0.14,
                   opacity: pillOpacity,
@@ -654,6 +655,7 @@ export default function QuoteViewerScreen() {
                       name={shareMenuVisible ? 'x' : 'share-2'}
                       size={16}
                       color={COLORS.accentAmber}
+                      style={shareMenuVisible ? undefined : { marginLeft: -1 }}
                     />
                   </LinearGradient>
                 </BlurView>
@@ -672,7 +674,7 @@ export default function QuoteViewerScreen() {
                 style={[
                   styles.shareMenuShadow,
                   {
-                    top: topOverlayPadding + 38,
+                    top: shareButtonTop + 48,
                     shadowColor: isDark ? '#000000' : COLORS.cardShadowColor,
                     shadowOpacity: isDark ? 0.42 : 0.16,
                     opacity: menuAnim,
@@ -896,7 +898,12 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   loaderContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   overlay: { flex: 1, justifyContent: 'space-between', paddingHorizontal: 28 },
-  topRow: { alignItems: 'flex-end', marginTop: 6 },
+  topRow: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    height: 40,
+    marginTop: 4,
+  },
   creditText: {
     fontSize: 11,
     fontFamily: 'Manrope_600SemiBold',
