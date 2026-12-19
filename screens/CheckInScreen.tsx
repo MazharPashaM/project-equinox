@@ -794,12 +794,11 @@ export default function CheckInScreen({ navigation, route }: any) {
     <Animated.View
       style={[
         styles.container,
-        { backgroundColor: COLORS.backgroundPrimary, transform: [{ translateX: screenSlideAnim }] },
+        { transform: [{ translateX: screenSlideAnim }] },
       ]}
     >
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
-      <LinearGradient colors={COLORS.backgroundGradient} style={StyleSheet.absoluteFill} />
       <AmbientBackground />
       <Animated.View
         pointerEvents="none"

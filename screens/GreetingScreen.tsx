@@ -133,7 +133,7 @@ export default function GreetingScreen({ navigation }: any) {
     : COLORS.breathingGradient;
 
   return (
-    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+    <View style={styles.container}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <AmbientBackground />
 
@@ -215,7 +215,7 @@ export default function GreetingScreen({ navigation }: any) {
           </Animated.View>
         </Animated.View>
       </Animated.View>
-    </LinearGradient>
+    </View>
   );
 }
 

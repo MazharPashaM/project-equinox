@@ -140,7 +140,7 @@ export default function OnboardingScreen({ navigation }: any) {
     : COLORS.breathingGradient;
 
   return (
-    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+    <View style={styles.container}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <AmbientBackground />
 
@@ -398,7 +398,7 @@ export default function OnboardingScreen({ navigation }: any) {
           </LinearGradient>
         </TouchableOpacity>
       </SpringModal>
-    </LinearGradient>
+    </View>
   );
 }
 

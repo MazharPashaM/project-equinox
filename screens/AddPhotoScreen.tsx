@@ -104,7 +104,7 @@ export default function AddPhotoScreen({ navigation }: any) {
     : COLORS.breathingGradient;
 
   return (
-    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+    <View style={styles.container}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <AmbientBackground />
 
@@ -293,7 +293,7 @@ export default function AddPhotoScreen({ navigation }: any) {
           </LinearGradient>
         </TouchableOpacity>
       </SpringModal>
-    </LinearGradient>
+    </View>
   );
 }
 

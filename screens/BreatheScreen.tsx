@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path } from 'react-native-svg';
 import Reanimated, {
   Extrapolation,
@@ -731,7 +730,7 @@ export default function BreatheScreen({ navigation }: any) {
   const bottomPadding = Math.max(insets.bottom + 24, 36);
 
   return (
-    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+    <View style={styles.container}>
       <AmbientBackground />
 
       <Animated.View
@@ -1399,7 +1398,7 @@ export default function BreatheScreen({ navigation }: any) {
           </Animated.View>
         )}
       </Animated.View>
-    </LinearGradient>
+    </View>
   );
 }
 

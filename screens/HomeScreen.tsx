@@ -505,7 +505,7 @@ export default function HomeScreen({ navigation }: any) {
 
   return (
     <>
-      <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+      <View style={styles.container}>
         <AmbientBackground />
 
         <Animated.ScrollView
@@ -905,7 +905,7 @@ export default function HomeScreen({ navigation }: any) {
             </View>
           </Animated.View>
         </Animated.ScrollView>
-      </LinearGradient>
+      </View>
     </>
   );
 }

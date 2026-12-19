@@ -713,7 +713,7 @@ export default function TrendScreen() {
   const bottomPadding = Math.max(insets.bottom, 16) + 120;
 
   return (
-    <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+    <View style={styles.container}>
       <AmbientBackground />
 
         {/* Safe-area top scrim so scrolled content never collides with the status bar */}
@@ -1330,7 +1330,7 @@ export default function TrendScreen() {
           </TouchableOpacity>
         </View>
       </SpringModal>
-    </LinearGradient>
+    </View>
   );
 }
 

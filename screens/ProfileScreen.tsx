@@ -642,7 +642,7 @@ export default function ProfileScreen({ navigation }: any) {
   const bottomPadding = Math.max(insets.bottom, 16) + 124;
 
   return (
-      <LinearGradient colors={COLORS.backgroundGradient} style={styles.container}>
+      <View style={styles.container}>
         <AmbientBackground />
 
         {/* Safe-area top scrim */}
@@ -1914,7 +1914,7 @@ export default function ProfileScreen({ navigation }: any) {
           <Text style={[styles.modalBtnSaveText, { color: '#FFF' }]}>Got it</Text>
         </TouchableOpacity>
       </SpringModal>
-    </LinearGradient>
+    </View>
   );
 }
 
