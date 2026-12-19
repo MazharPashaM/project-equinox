@@ -147,7 +147,12 @@ export default function AnimatedMoodLineChart({
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrollOffsetRef = useRef(0);
+  const prevPointsRef = useRef(points);
   const pendingScrollToEndRef = useRef(true);
+  if (prevPointsRef.current !== points) {
+    prevPointsRef.current = points;
+    pendingScrollToEndRef.current = true;
+  }
   const pendingPinchScrollXRef = useRef<number | null>(null);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef(1);
@@ -193,7 +198,7 @@ export default function AnimatedMoodLineChart({
         scrollRef.current?.scrollTo({ x: targetX, animated: false });
         scrollOffsetRef.current = targetX;
       }
-    }, 60);
+    }, 100);
     return () => clearTimeout(timer);
   }, [points, isFocused, zoomSV, settledZoomSV, pinchAnchorContentXSV]);
 
@@ -351,7 +356,7 @@ export default function AnimatedMoodLineChart({
       onScroll={(e) => {
         scrollOffsetRef.current = e.nativeEvent.contentOffset.x;
       }}
-      onContentSizeChange={() => {
+      onContentSizeChange={(contentWidth) => {
         if (pendingPinchScrollXRef.current !== null) {
           const targetX = pendingPinchScrollXRef.current;
           pendingPinchScrollXRef.current = null;
@@ -359,7 +364,7 @@ export default function AnimatedMoodLineChart({
           scrollOffsetRef.current = targetX;
         } else if (pendingScrollToEndRef.current) {
           pendingScrollToEndRef.current = false;
-          const targetX = Math.max(0, svgWidth - viewportWidth);
+          const targetX = Math.max(0, contentWidth - viewportWidth);
           scrollRef.current?.scrollTo({ x: targetX, animated: false });
           scrollOffsetRef.current = targetX;
         }
