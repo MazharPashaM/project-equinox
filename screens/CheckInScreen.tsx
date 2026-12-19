@@ -21,7 +21,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { useTheme, RADIUS, SPACING, AmbientBackground } from '../theme';
 import SpringModal from '../components/SpringModal';
-import { useTourTarget } from '../context/TourContext';
+import { useTour, useTourTarget } from '../context/TourContext';
 import { trackTrialAction } from '../utils/trialTelemetry';
 import { SENSITIVE_STORAGE_KEYS, getSensitiveItem } from '../utils/secureStorage';
 import { loadActiveCheckins, saveActiveCheckins } from '../utils/demoData';
@@ -246,6 +246,7 @@ export default function CheckInScreen({ navigation, route }: any) {
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const sliderWidth = Math.min(Math.max(screenWidth - 96, 220), 300);
+  const { isTourActive } = useTour();
   const moodTargetRef = useTourTarget('checkin-mood');
 
   const isInitial = route?.params?.isInitial || false;
@@ -315,7 +316,7 @@ export default function CheckInScreen({ navigation, route }: any) {
 
   useFocusEffect(
     useCallback(() => {
-      if (reduceMotion) {
+      if (reduceMotion || isTourActive) {
         screenSlideAnim.setValue(0);
         [entryBack, entryGreeting, entryFace, entryContent, entryBottom].forEach((a) =>
           a.setValue(1)
@@ -352,6 +353,7 @@ export default function CheckInScreen({ navigation, route }: any) {
       };
     }, [
       reduceMotion,
+      isTourActive,
       screenSlideAnim,
       entryBack,
       entryGreeting,

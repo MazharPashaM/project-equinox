@@ -187,7 +187,7 @@ export default function HomeScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
-  const { startTour, isStepActive, completeTourStep } = useTour();
+  const { startTour, isTourActive, isStepActive, completeTourStep } = useTour();
   const progressTargetRef = useTourTarget('home-progress');
   const breathingTargetRef = useTourTarget('home-breathing');
 
@@ -388,7 +388,7 @@ export default function HomeScreen({ navigation }: any) {
       setCurrentDate(now);
       loadDashboardData(now);
 
-      if (reduceMotion) {
+      if (reduceMotion || isTourActive) {
         slideAnim.setValue(0);
         todayCapsuleScale.setValue(1);
         [animHeader, animCalendar, animQuote, animCheckIn, animProgress, animFeatures].forEach(
@@ -432,6 +432,7 @@ export default function HomeScreen({ navigation }: any) {
     }, [
       loadDashboardData,
       reduceMotion,
+      isTourActive,
       width,
       slideAnim,
       todayCapsuleScale,

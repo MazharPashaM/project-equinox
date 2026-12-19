@@ -78,7 +78,7 @@ export default function QuoteViewerScreen() {
   const { COLORS, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const { isStepActive, completeTourStep } = useTour();
+  const { isTourActive, isStepActive, completeTourStep } = useTour();
   const shareTargetRef = useTourTarget('quote-share-btn');
 
   const [quotes, setQuotes] = useState<any[]>([]);
@@ -208,7 +208,7 @@ export default function QuoteViewerScreen() {
       setShareMenuVisible(false);
       menuAnim.setValue(0);
 
-      if (reduceMotion) {
+      if (reduceMotion || isTourActive) {
         screenSlide.setValue(0);
         screenOpacity.setValue(1);
         quoteMarkScale.setValue(1);
@@ -265,6 +265,7 @@ export default function QuoteViewerScreen() {
       loadDailyCounter,
       fetchDailyQuotes,
       reduceMotion,
+      isTourActive,
       width,
       screenSlide,
       screenOpacity,

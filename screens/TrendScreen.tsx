@@ -21,7 +21,7 @@ import MoodDonutChart from '../components/MoodDonutChart';
 import AnimatedMoodLineChart from '../components/AnimatedMoodLineChart';
 import EntryDetailModal from '../components/EntryDetailModal';
 import AnimatedCountUp from '../components/AnimatedCountUp';
-import { useTourTarget } from '../context/TourContext';
+import { useTour, useTourTarget } from '../context/TourContext';
 import { configureSmoothLayout } from '../utils/layoutAnimation';
 import { REANIMATED_EASING } from '../utils/motion';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
@@ -349,6 +349,7 @@ export default function TrendScreen() {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
+  const { isTourActive } = useTour();
   const chartTargetRef = useTourTarget('trend-mood-chart');
 
   const [allRecords, setAllRecords] = useState<EquinoxRecord[]>([]);
@@ -412,7 +413,7 @@ export default function TrendScreen() {
 
       const entranceAnims = [animHeader, animOverview, animChart, animAi, animRecords];
 
-      if (reduceMotion) {
+      if (reduceMotion || isTourActive) {
         slideAnim.setValue(0);
         entranceAnims.forEach((a) => a.setValue(1));
         chartSweepProgress.value = 1;
@@ -455,6 +456,7 @@ export default function TrendScreen() {
     }, [
       loadStorageRecords,
       reduceMotion,
+      isTourActive,
       width,
       slideAnim,
       animHeader,

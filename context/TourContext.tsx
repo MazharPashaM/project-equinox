@@ -188,6 +188,7 @@ const WHATS_NEW_STEPS: TourStep[] = [
 
 interface TourContextValue {
   activeTour: TourId | null;
+  isTourActive: boolean;
   activeStep: TourStep | null;
   stepIndex: number;
   totalSteps: number;
@@ -289,7 +290,7 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
   const remeasureActiveTarget = useCallback(() => {
     if (!activeStep) return;
     lastCandidateRef.current = null;
-    const delay = Platform.OS === 'android' ? 420 : 340;
+    const delay = Platform.OS === 'android' ? 180 : 140;
     if (measureTimerRef.current) clearTimeout(measureTimerRef.current);
 
     measureTimerRef.current = setTimeout(() => {
@@ -384,6 +385,7 @@ export function TourProvider({ children, onNavigateToScreen }: TourProviderProps
   const value = useMemo<TourContextValue>(
     () => ({
       activeTour,
+      isTourActive: activeTour !== null,
       activeStep,
       stepIndex,
       totalSteps: steps.length,
