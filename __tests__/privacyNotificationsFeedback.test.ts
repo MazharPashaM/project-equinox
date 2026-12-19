@@ -70,11 +70,12 @@ describe('privacy consent, onboarding, notifications, and feedback', () => {
     const enabled = await setDailyRemindersEnabled(true);
     expect(enabled.permissionGranted).toBe(true);
     expect(enabled.prefs.dailyRemindersEnabled).toBe(true);
-    expect(scheduledNotifications).toHaveLength(1);
+    // 4 default slots (6 AM, 1 PM, 7 PM, 10 PM) + 1 custom reminder (8 PM)
+    expect(scheduledNotifications).toHaveLength(5);
 
     // Re-syncing should not create duplicates
     await syncNotificationSchedule();
-    expect(scheduledNotifications).toHaveLength(1);
+    expect(scheduledNotifications).toHaveLength(5);
 
     // Disabling cancels pending reminders
     const disabled = await setDailyRemindersEnabled(false);

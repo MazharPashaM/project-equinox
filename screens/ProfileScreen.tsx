@@ -1016,8 +1016,8 @@ export default function ProfileScreen({ navigation }: any) {
                   maxFontSizeMultiplier={1.25}
                 >
                   {notifsEnabled
-                    ? 'Mood, breathing & quotes · ' + formatReminderTime(reminderHour, reminderMinute)
-                    : 'Off · Set for ' + formatReminderTime(reminderHour, reminderMinute)}
+                    ? '6 AM, 1 PM, 7 PM, 10 PM + ' + formatReminderTime(reminderHour, reminderMinute)
+                    : 'Off · 4 daily + custom (' + formatReminderTime(reminderHour, reminderMinute) + ')'}
                 </Text>
               </View>
               <AnimatedSwitch value={notifsEnabled} reduceMotion={reduceMotion} />

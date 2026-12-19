@@ -237,6 +237,116 @@ export async function cancelAllReminders(): Promise<void> {
   }
 }
 
+const DEFAULT_DAILY_SLOTS: {
+  hour: number;
+  minute: number;
+  prompts: ReminderPrompt[];
+}[] = [
+  {
+    hour: 6,
+    minute: 0,
+    prompts: [
+      {
+        category: 'breathe',
+        targetScreen: 'Breathe',
+        title: 'Good Morning',
+        body: 'Start your day with a calm 60-second breath.',
+      },
+      {
+        category: 'checkin',
+        targetScreen: 'CheckIn',
+        title: 'Morning Check-In',
+        body: 'Set a gentle tone—how are you feeling this morning?',
+      },
+      {
+        category: 'quotes',
+        targetScreen: 'QuoteViewer',
+        title: 'Morning Reflection',
+        body: 'Read a short mindful quote to start your day.',
+      },
+    ],
+  },
+  {
+    hour: 13,
+    minute: 0,
+    prompts: [
+      {
+        category: 'breathe',
+        targetScreen: 'Breathe',
+        title: 'Midday Reset',
+        body: 'Pause for 60 seconds of calm breathing.',
+      },
+      {
+        category: 'checkin',
+        targetScreen: 'CheckIn',
+        title: 'Afternoon Check-In',
+        body: 'How is your energy holding up this afternoon?',
+      },
+      {
+        category: 'quotes',
+        targetScreen: 'QuoteViewer',
+        title: 'Midday Quote',
+        body: 'Take a quick break with today’s mindfulness quote.',
+      },
+    ],
+  },
+  {
+    hour: 19,
+    minute: 0,
+    prompts: [
+      {
+        category: 'checkin',
+        targetScreen: 'CheckIn',
+        title: 'Evening Check-In',
+        body: 'Take a quiet moment to log how your day felt.',
+      },
+      {
+        category: 'breathe',
+        targetScreen: 'Breathe',
+        title: 'Evening Unwind',
+        body: 'Release the day’s tension with a slow breathing break.',
+      },
+      {
+        category: 'quotes',
+        targetScreen: 'QuoteViewer',
+        title: 'Evening Reflection',
+        body: 'Wind down with a calming quote in Equinox.',
+      },
+    ],
+  },
+  {
+    hour: 22,
+    minute: 0,
+    prompts: [
+      {
+        category: 'checkin',
+        targetScreen: 'CheckIn',
+        title: 'Night Wind-Down',
+        body: 'Close your day gently—log a quick reflection.',
+      },
+      {
+        category: 'breathe',
+        targetScreen: 'Breathe',
+        title: 'Quiet Breathing',
+        body: 'Slow your breath before sleep with a calm session.',
+      },
+      {
+        category: 'quotes',
+        targetScreen: 'QuoteViewer',
+        title: 'Before You Rest',
+        body: 'One peaceful quote before you call it a night.',
+      },
+    ],
+  },
+];
+
+function getExpectedScheduleCount(hour: number, minute: number): number {
+  const overlapsDefault = DEFAULT_DAILY_SLOTS.some(
+    (slot) => slot.hour === hour && slot.minute === minute
+  );
+  return overlapsDefault ? DEFAULT_DAILY_SLOTS.length : DEFAULT_DAILY_SLOTS.length + 1;
+}
+
 async function scheduleSingleDailyReminder(
   prefs: NotificationPreferences
 ): Promise<{
@@ -250,25 +360,58 @@ async function scheduleSingleDailyReminder(
   const { index: promptIndex, prompt } = getNextPrompt(prefs.lastPromptIndex ?? -1);
 
   try {
-    const scheduledId = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: prompt.title,
-        body: prompt.body,
-        sound: false,
-        data: {
-          targetScreen: prompt.targetScreen,
-          reminderHour: prefs.reminderHour,
-          reminderMinute: prefs.reminderMinute,
+    // 1. Schedule the 4 default time-of-day reminders (6 AM, 1 PM, 7 PM, 10 PM)
+    for (const slot of DEFAULT_DAILY_SLOTS) {
+      const slotPrompt = slot.prompts[promptIndex % slot.prompts.length];
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: slotPrompt.title,
+          body: slotPrompt.body,
+          sound: false,
+          data: {
+            targetScreen: slotPrompt.targetScreen,
+            reminderHour: slot.hour,
+            reminderMinute: slot.minute,
+            isDefaultSlot: true,
+          },
+          ...(Platform.OS === 'android' ? { channelId: DAILY_CHANNEL_ID } : {}),
         },
-        ...(Platform.OS === 'android' ? { channelId: DAILY_CHANNEL_ID } : {}),
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: prefs.reminderHour,
-        minute: prefs.reminderMinute,
-      },
-    });
-    return { scheduledId, promptIndex };
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: slot.hour,
+          minute: slot.minute,
+        },
+      });
+    }
+
+    // 2. Schedule the user's custom reminder time (skip if identical to a default slot)
+    const overlapsDefault = DEFAULT_DAILY_SLOTS.some(
+      (slot) => slot.hour === prefs.reminderHour && slot.minute === prefs.reminderMinute
+    );
+    let customScheduledId: string | null = null;
+    if (!overlapsDefault) {
+      customScheduledId = await Notifications.scheduleNotificationAsync({
+        content: {
+          title: prompt.title,
+          body: prompt.body,
+          sound: false,
+          data: {
+            targetScreen: prompt.targetScreen,
+            reminderHour: prefs.reminderHour,
+            reminderMinute: prefs.reminderMinute,
+            isDefaultSlot: false,
+          },
+          ...(Platform.OS === 'android' ? { channelId: DAILY_CHANNEL_ID } : {}),
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: prefs.reminderHour,
+          minute: prefs.reminderMinute,
+        },
+      });
+    }
+
+    return { scheduledId: customScheduledId, promptIndex };
   } catch {
     return {
       scheduledId: null,
@@ -412,19 +555,22 @@ export async function syncNotificationSchedule(): Promise<void> {
 
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     const todayKey = getLocalDateKey();
-    const firstTrigger = scheduled[0]?.trigger as
-      | { hour?: number; minute?: number }
-      | undefined;
-    const timeMismatch =
-      firstTrigger &&
-      typeof firstTrigger.hour === 'number' &&
-      typeof firstTrigger.minute === 'number' &&
-      (firstTrigger.hour !== prefs.reminderHour ||
-        firstTrigger.minute !== prefs.reminderMinute);
+    const expectedCount = getExpectedScheduleCount(
+      prefs.reminderHour,
+      prefs.reminderMinute
+    );
+    const hasCustomTrigger = scheduled.some((item) => {
+      const trig = item?.trigger as { hour?: number; minute?: number } | undefined;
+      return (
+        trig &&
+        trig.hour === prefs.reminderHour &&
+        trig.minute === prefs.reminderMinute
+      );
+    });
     const shouldRotateForNewDay =
       Boolean(prefs.lastPromptDate) && prefs.lastPromptDate !== todayKey;
 
-    if (scheduled.length !== 1 || timeMismatch || shouldRotateForNewDay) {
+    if (scheduled.length !== expectedCount || !hasCustomTrigger || shouldRotateForNewDay) {
       await setDailyRemindersEnabled(true);
     }
   } catch {
