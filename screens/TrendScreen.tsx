@@ -21,6 +21,7 @@ import MoodDonutChart from '../components/MoodDonutChart';
 import AnimatedMoodLineChart from '../components/AnimatedMoodLineChart';
 import EntryDetailModal from '../components/EntryDetailModal';
 import AnimatedCountUp from '../components/AnimatedCountUp';
+import { useTourTarget } from '../context/TourContext';
 import { configureSmoothLayout } from '../utils/layoutAnimation';
 import { REANIMATED_EASING } from '../utils/motion';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
@@ -348,6 +349,7 @@ export default function TrendScreen() {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
+  const chartTargetRef = useTourTarget('trend-mood-chart');
 
   const [allRecords, setAllRecords] = useState<EquinoxRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -897,14 +899,15 @@ export default function TrendScreen() {
               })}
             </View>
 
-            <Animated.View
-              style={[
-                styles.card,
-                CARD_SHADOW,
-                { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
-                datasetAnimatedStyle,
-              ]}
-            >
+            <View ref={chartTargetRef} collapsable={false}>
+              <Animated.View
+                style={[
+                  styles.card,
+                  CARD_SHADOW,
+                  { backgroundColor: COLORS.surfaceCard, borderColor: COLORS.border },
+                  datasetAnimatedStyle,
+                ]}
+              >
               <View style={styles.cardHeader}>
                 <Text style={[styles.cardTitle, { color: COLORS.textPrimary }]}>
                   Mood Over Time
@@ -944,7 +947,8 @@ export default function TrendScreen() {
                   />
                 </View>
               )}
-            </Animated.View>
+              </Animated.View>
+            </View>
 
             <Animated.View
               style={[

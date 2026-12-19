@@ -18,7 +18,12 @@ import { RADIUS, SPACING, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
 import PressableCard from '../components/PressableCard';
 import DailyProgressRow, { DailyProgressData } from '../components/DailyProgressRow';
-import FirstTimeGuideModal, { FIRST_TIME_GUIDE_KEY } from '../components/FirstTimeGuideModal';
+import {
+  FIRST_TIME_GUIDE_KEY,
+  WHATS_NEW_TOUR_KEY,
+  useTour,
+  useTourTarget,
+} from '../context/TourContext';
 import {
   evaluateDateAwareMoodAlert,
   getMoodAlertHistory,
@@ -182,8 +187,10 @@ export default function HomeScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
+  const { startTour, isStepActive, completeTourStep } = useTour();
+  const progressTargetRef = useTourTarget('home-progress');
+  const breathingTargetRef = useTourTarget('home-breathing');
 
-  const [showFirstTimeGuide, setShowFirstTimeGuide] = useState(false);
   const [dailyQuote, setDailyQuote] = useState(QUOTES[0]);
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -228,17 +235,29 @@ export default function HomeScreen({ navigation }: any) {
 
   useEffect(() => {
     let active = true;
-    AsyncStorage.getItem(FIRST_TIME_GUIDE_KEY)
-      .then((seen) => {
-        if (active && !seen) {
-          setShowFirstTimeGuide(true);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    Promise.all([
+      AsyncStorage.getItem(FIRST_TIME_GUIDE_KEY),
+      AsyncStorage.getItem(WHATS_NEW_TOUR_KEY),
+    ])
+      .then(([seenFirstTime, seenWhatsNew]) => {
+        if (!active) return;
+        if (!seenFirstTime) {
+          timer = setTimeout(() => {
+            if (active) startTour('first_time');
+          }, 550);
+        } else if (!seenWhatsNew) {
+          timer = setTimeout(() => {
+            if (active) startTour('whats_new');
+          }, 550);
         }
       })
       .catch(() => {});
     return () => {
       active = false;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [startTour]);
 
   useEffect(() => {
     themeSwitchAnim.setValue(isDark ? 1 : 0);
@@ -648,7 +667,9 @@ export default function HomeScreen({ navigation }: any) {
           </Animated.View>
 
           <Animated.View style={getEntranceStyle(animProgress, 12)}>
-            <DailyProgressRow data={progressData} />
+            <View ref={progressTargetRef} collapsable={false}>
+              <DailyProgressRow data={progressData} />
+            </View>
           </Animated.View>
 
           {progressData.isLoaded && !progressData.moodCompletedToday && (
@@ -814,13 +835,19 @@ export default function HomeScreen({ navigation }: any) {
               </LinearGradient>
             </PressableCard>
 
-            <PressableCard
-              onPress={() => navigation.navigate('Breathe')}
-              reduceMotion={reduceMotion}
-              style={styles.featureCardWrapper}
-              accessibilityLabel="Breathing. 60 Sec."
-              accessibilityHint="Starts a guided breathing session"
-            >
+            <View ref={breathingTargetRef} collapsable={false} style={styles.featureCardWrapper}>
+              <PressableCard
+                onPress={() => {
+                  if (isStepActive('whats_new_breathing')) {
+                    completeTourStep('whats_new_breathing');
+                  }
+                  navigation.navigate('Breathe');
+                }}
+                reduceMotion={reduceMotion}
+                style={{ flex: 1 }}
+                accessibilityLabel="Breathing. 60 Sec."
+                accessibilityHint="Starts a guided breathing session"
+              >
               <LinearGradient
                 colors={
                   isDark
@@ -873,16 +900,11 @@ export default function HomeScreen({ navigation }: any) {
                   />
                 </View>
               </LinearGradient>
-            </PressableCard>
+              </PressableCard>
+            </View>
           </Animated.View>
         </Animated.ScrollView>
       </LinearGradient>
-
-      <FirstTimeGuideModal
-        visible={showFirstTimeGuide}
-        onClose={() => setShowFirstTimeGuide(false)}
-        onGoToProfile={() => navigation.navigate('Profile')}
-      />
     </>
   );
 }

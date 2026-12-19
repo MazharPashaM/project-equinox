@@ -1,9 +1,14 @@
 import { trackTrialAction } from './utils/trialTelemetry';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { StatusBar, AppState, Appearance } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
+import {
+  NavigationContainer,
+  DarkTheme,
+  DefaultTheme,
+  useNavigationContainerRef,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
@@ -43,6 +48,8 @@ import ProfileScreen from './screens/ProfileScreen';
 import CounsellorScreen from './screens/CounsellorScreen';
 import AddPhotoScreen from './screens/AddPhotoScreen';
 import CustomTabBar from './components/CustomTabBar';
+import { TourProvider, TourStep } from './context/TourContext';
+import SpotlightTourOverlay from './components/SpotlightTourOverlay';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -68,6 +75,15 @@ function MainTabs() {
 
 function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
   const { isDark, isThemeLoaded, COLORS } = useTheme();
+  const navigationRef = useNavigationContainerRef<any>();
+
+  const handleTourNavigate = useCallback(
+    (screen: TourStep['screen']) => {
+      if (!navigationRef.isReady()) return;
+      navigationRef.navigate('MainTabs', { screen });
+    },
+    [navigationRef]
+  );
 
   const navigationTheme = useMemo(() => {
     const baseTheme = isDark ? DarkTheme : DefaultTheme;
@@ -89,9 +105,9 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
   }
 
   return (
-    <>
+    <TourProvider onNavigateToScreen={handleTourNavigate}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <NavigationContainer theme={navigationTheme}>
+      <NavigationContainer ref={navigationRef} theme={navigationTheme}>
         <Stack.Navigator
           initialRouteName={isFirstLaunch ? 'Onboarding' : 'MainTabs'}
           screenOptions={{
@@ -125,7 +141,8 @@ function NavigationWrapper({ isFirstLaunch }: { isFirstLaunch: boolean }) {
           />
         </Stack.Navigator>
       </NavigationContainer>
-    </>
+      <SpotlightTourOverlay />
+    </TourProvider>
   );
 }
 

@@ -26,6 +26,7 @@ import { captureRef } from 'react-native-view-shot';
 import { RADIUS, SHADOWS, useTheme } from '../theme';
 import { QuoteViewerSkeleton } from '../components/Skeleton';
 import { globalNavDirection } from '../components/CustomTabBar';
+import { useTour, useTourTarget } from '../context/TourContext';
 
 const DAILY_QUOTES_READ_KEY = 'equinox_daily_quotes_read';
 
@@ -77,6 +78,8 @@ export default function QuoteViewerScreen() {
   const { COLORS, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const { isStepActive, completeTourStep } = useTour();
+  const shareTargetRef = useTourTarget('quote-share-btn');
 
   const [quotes, setQuotes] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -620,46 +623,56 @@ export default function QuoteViewerScreen() {
                 },
               ]}
             >
-              <Pressable
-                onPress={() => (shareMenuVisible ? closeShareMenu() : openShareMenu())}
-                onPressIn={handleSharePressIn}
-                onPressOut={handleSharePressOut}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Share quote"
-                accessibilityState={{ expanded: shareMenuVisible }}
-              >
-                <BlurView
-                  intensity={isDark ? 38 : 60}
-                  tint={isDark ? 'dark' : 'light'}
-                  style={[
-                    styles.shareButtonBlur,
-                    {
-                      borderColor: isDark
-                        ? 'rgba(255, 255, 255, 0.22)'
-                        : 'rgba(255, 255, 255, 0.85)',
-                    },
-                  ]}
-                >
-                  <LinearGradient
-                    colors={
-                      isDark
-                        ? ['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0.04)']
-                        : ['rgba(255, 255, 255, 0.85)', 'rgba(238, 244, 255, 0.58)']
+              <View ref={shareTargetRef} collapsable={false}>
+                <Pressable
+                  onPress={() => {
+                    if (isStepActive('whats_new_share')) {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      completeTourStep('whats_new_share');
+                      return;
                     }
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.shareButtonGlassContent}
+                    if (shareMenuVisible) closeShareMenu();
+                    else openShareMenu();
+                  }}
+                  onPressIn={handleSharePressIn}
+                  onPressOut={handleSharePressOut}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Share quote"
+                  accessibilityState={{ expanded: shareMenuVisible }}
+                >
+                  <BlurView
+                    intensity={isDark ? 38 : 60}
+                    tint={isDark ? 'dark' : 'light'}
+                    style={[
+                      styles.shareButtonBlur,
+                      {
+                        borderColor: isDark
+                          ? 'rgba(255, 255, 255, 0.22)'
+                          : 'rgba(255, 255, 255, 0.85)',
+                      },
+                    ]}
                   >
-                    <Feather
-                      name={shareMenuVisible ? 'x' : 'share-2'}
-                      size={16}
-                      color={COLORS.accentAmber}
-                      style={shareMenuVisible ? undefined : { marginLeft: -1 }}
-                    />
-                  </LinearGradient>
-                </BlurView>
-              </Pressable>
+                    <LinearGradient
+                      colors={
+                        isDark
+                          ? ['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0.04)']
+                          : ['rgba(255, 255, 255, 0.85)', 'rgba(238, 244, 255, 0.58)']
+                      }
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={styles.shareButtonGlassContent}
+                    >
+                      <Feather
+                        name={shareMenuVisible ? 'x' : 'share-2'}
+                        size={16}
+                        color={COLORS.accentAmber}
+                        style={shareMenuVisible ? undefined : { marginLeft: -1 }}
+                      />
+                    </LinearGradient>
+                  </BlurView>
+                </Pressable>
+              </View>
             </Animated.View>
           )}
 

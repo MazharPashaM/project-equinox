@@ -17,7 +17,7 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { RADIUS, useTheme, AmbientBackground } from '../theme';
 import { globalNavDirection } from '../components/CustomTabBar';
 import SpringModal from '../components/SpringModal';
-import FirstTimeGuideModal from '../components/FirstTimeGuideModal';
+import { useTour } from '../context/TourContext';
 import TrustedContactsSection from '../components/TrustedContactsSection';
 import AnimatedSwitch from '../components/AnimatedSwitch';
 import AnimatedCountUp from '../components/AnimatedCountUp';
@@ -186,6 +186,7 @@ export default function ProfileScreen({ navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, horizontalPadding, contentMaxWidth } = useResponsiveLayout();
+  const { startTour } = useTour();
 
   const [nickname, setNickname] = useState('Explorer');
   const [stats, setStats] = useState({ checkins: 0, reflections: 0, positive: 0 });
@@ -207,7 +208,6 @@ export default function ProfileScreen({ navigation }: any) {
   const [showEraseWarning, setShowEraseWarning] = useState(false);
   const [showAdvancedSampleModal, setShowAdvancedSampleModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
-  const [showAppGuide, setShowAppGuide] = useState(false);
   const [emergencyVisible, setEmergencyVisible] = useState(false);
   const [trustedContacts, setTrustedContacts] = useState<CustomEmergencyContact[]>([]);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -369,7 +369,6 @@ export default function ProfileScreen({ navigation }: any) {
         setShowEraseWarning(false);
         setShowAdvancedSampleModal(false);
         setShowPrivacyModal(false);
-        setShowAppGuide(false);
         setShowDeleteDayModal(false);
         setSelectedDayToDelete(null);
         setShowFeedbackModal(false);
@@ -1020,7 +1019,7 @@ export default function ProfileScreen({ navigation }: any) {
                 styles.settingRowGrouped,
                 { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
               ]}
-              onPress={() => setShowAppGuide(true)}
+              onPress={() => startTour('first_time')}
               accessibilityLabel="First-Time App Guide"
             >
               <View style={styles.settingTextCol}>
@@ -1034,13 +1033,44 @@ export default function ProfileScreen({ navigation }: any) {
                   style={[styles.settingDesc, { color: COLORS.textSecondary }]}
                   maxFontSizeMultiplier={1.25}
                 >
-                  Review sample data tips, day deletion, and trial feedback.
+                  Interactive spotlight walkthrough of Equinox’s core tabs.
                 </Text>
               </View>
               <Feather
                 name="chevron-right"
                 size={20}
                 color={isDark ? COLORS.textMuted : COLORS.primaryAccent}
+              />
+            </TactilePress>
+
+            <TactilePress
+              reduceMotion={reduceMotion}
+              scaleTo={0.985}
+              style={[
+                styles.settingRowGrouped,
+                { borderBottomColor: isDark ? COLORS.backgroundPrimary : COLORS.border },
+              ]}
+              onPress={() => startTour('whats_new')}
+              accessibilityLabel="Explore What’s New"
+            >
+              <View style={styles.settingTextCol}>
+                <Text
+                  style={[styles.settingTitle, { color: COLORS.textPrimary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Explore What’s New
+                </Text>
+                <Text
+                  style={[styles.settingDesc, { color: COLORS.textSecondary }]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  Interactive tour of Quote Card sharing, chart zoom, and Breathing.
+                </Text>
+              </View>
+              <Feather
+                name="chevron-right"
+                size={20}
+                color={COLORS.accentAmber}
               />
             </TactilePress>
 
@@ -1775,11 +1805,6 @@ export default function ProfileScreen({ navigation }: any) {
           ))}
         </ScrollView>
       </SpringModal>
-
-      <FirstTimeGuideModal
-        visible={showAppGuide}
-        onClose={() => setShowAppGuide(false)}
-      />
 
       <SpringModal
         visible={popupNotice.visible}

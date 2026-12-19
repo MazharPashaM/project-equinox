@@ -34,6 +34,7 @@ import {
 import { triggerImpactHaptic, triggerSelectionHaptic } from '../utils/haptics';
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, SHADOWS, useTheme } from '../theme';
+import { useTour, useTourTarget } from '../context/TourContext';
 
 const PADDING_HORIZONTAL = 18;
 const FAB_SIZE = 58;
@@ -44,6 +45,7 @@ export let globalNavDirection = 'right';
 
 interface TabButtonProps {
   routeKey: string;
+  routeName: string;
   index: number;
   icon: keyof typeof Feather.glyphMap;
   label: string;
@@ -55,6 +57,7 @@ interface TabButtonProps {
 }
 
 const TabButton: React.FC<TabButtonProps> = ({
+  routeName,
   index,
   icon,
   label,
@@ -64,6 +67,7 @@ const TabButton: React.FC<TabButtonProps> = ({
   inactiveTint,
   onPress,
 }) => {
+  const targetRef = useTourTarget(`tab-${routeName}`);
   const animatedContentStyle = useAnimatedStyle(() => {
     const scale = interpolate(
       activeIndex.value,
@@ -77,36 +81,38 @@ const TabButton: React.FC<TabButtonProps> = ({
   });
 
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={styles.tabItem}
-      activeOpacity={0.8}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: isFocused }}
-      accessibilityLabel={label + ' tab'}
-    >
-      <Reanimated.View style={[styles.tabContent, animatedContentStyle]}>
-        <Feather
-          name={icon}
-          size={19}
-          color={isFocused ? activeTint : inactiveTint}
-          style={styles.tabIcon}
-        />
-        <Text
-          style={[
-            styles.tabLabel,
-            {
-              color: isFocused ? activeTint : inactiveTint,
-              fontFamily: isFocused ? 'Manrope_800ExtraBold' : 'Manrope_600SemiBold',
-            },
-          ]}
-          numberOfLines={1}
-          maxFontSizeMultiplier={1.15}
-        >
-          {label}
-        </Text>
-      </Reanimated.View>
-    </TouchableOpacity>
+    <View ref={targetRef} collapsable={false} style={styles.tabItem}>
+      <TouchableOpacity
+        onPress={onPress}
+        style={styles.tabTouch}
+        activeOpacity={0.8}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: isFocused }}
+        accessibilityLabel={label + ' tab'}
+      >
+        <Reanimated.View style={[styles.tabContent, animatedContentStyle]}>
+          <Feather
+            name={icon}
+            size={19}
+            color={isFocused ? activeTint : inactiveTint}
+            style={styles.tabIcon}
+          />
+          <Text
+            style={[
+              styles.tabLabel,
+              {
+                color: isFocused ? activeTint : inactiveTint,
+                fontFamily: isFocused ? 'Manrope_800ExtraBold' : 'Manrope_600SemiBold',
+              },
+            ]}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.15}
+          >
+            {label}
+          </Text>
+        </Reanimated.View>
+      </TouchableOpacity>
+    </View>
   );
 };
 
@@ -114,6 +120,8 @@ export default function CustomTabBar({ state, navigation }: any) {
   const { COLORS, CARD_SHADOW, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { isStepActive, completeTourStep } = useTour();
+  const fabTargetRef = useTourTarget('tab-fab');
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -645,12 +653,24 @@ export default function CustomTabBar({ state, navigation }: any) {
               if (!isFocused && !event.defaultPrevented) {
                 navigation.navigate(route.name);
               }
+              if (route.name === 'QuoteViewer' && isStepActive('tab_quotes')) {
+                completeTourStep('tab_quotes');
+              } else if (route.name === 'Trend' && isStepActive('tab_trend')) {
+                completeTourStep('tab_trend');
+              } else if (route.name === 'Trend' && isStepActive('whats_new_trend_tab')) {
+                completeTourStep('whats_new_trend_tab');
+              } else if (route.name === 'Profile' && isStepActive('tab_profile')) {
+                completeTourStep('tab_profile');
+              } else if (route.name === 'Home' && isStepActive('whats_new_home_tab')) {
+                completeTourStep('whats_new_home_tab');
+              }
             };
 
             return (
               <TabButton
                 key={route.key}
                 routeKey={route.key}
+                routeName={route.name}
                 index={index}
                 icon={icon}
                 label={label}
@@ -664,48 +684,54 @@ export default function CustomTabBar({ state, navigation }: any) {
           })}
         </Animated.View>
 
-        <TouchableOpacity
-          onPress={() => {
-            triggerImpactHaptic('light');
-            toggleMenu();
-          }}
-          activeOpacity={0.88}
-          style={[
-            styles.fabShadow,
-            {
-              opacity: modalVisible ? 0 : 1,
-              shadowColor: isMenuOpen ? COLORS.cardShadowColor : COLORS.fabShadowColor,
-              shadowOpacity: isMenuOpen ? 0.16 : isDark ? 0.34 : 0.36,
-            },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={isMenuOpen ? 'Close quick log menu' : 'Open quick log menu'}
-          accessibilityState={{ expanded: isMenuOpen }}
-        >
-          <LinearGradient
-            colors={
-              isMenuOpen
-                ? ([COLORS.surfaceCard, COLORS.surfaceElevated] as const)
-                : COLORS.fabGradient
-            }
-            start={{ x: 0.15, y: 0 }}
-            end={{ x: 0.85, y: 1 }}
+        <View ref={fabTargetRef} collapsable={false}>
+          <TouchableOpacity
+            onPress={() => {
+              triggerImpactHaptic('light');
+              if (isStepActive('tab_fab')) {
+                completeTourStep('tab_fab');
+                return;
+              }
+              toggleMenu();
+            }}
+            activeOpacity={0.88}
             style={[
-              styles.fabButton,
+              styles.fabShadow,
               {
-                borderColor: isMenuOpen ? COLORS.border : 'rgba(255, 255, 255, 0.32)',
+                opacity: modalVisible ? 0 : 1,
+                shadowColor: isMenuOpen ? COLORS.cardShadowColor : COLORS.fabShadowColor,
+                shadowOpacity: isMenuOpen ? 0.16 : isDark ? 0.34 : 0.36,
               },
             ]}
+            accessibilityRole="button"
+            accessibilityLabel={isMenuOpen ? 'Close quick log menu' : 'Open quick log menu'}
+            accessibilityState={{ expanded: isMenuOpen }}
           >
-            <Animated.View style={{ transform: [{ rotate: fabRotate }] }}>
-              <Feather
-                name="plus"
-                size={26}
-                color={isMenuOpen ? COLORS.textPrimary : COLORS.fabIconColor}
-              />
-            </Animated.View>
-          </LinearGradient>
-        </TouchableOpacity>
+            <LinearGradient
+              colors={
+                isMenuOpen
+                  ? ([COLORS.surfaceCard, COLORS.surfaceElevated] as const)
+                  : COLORS.fabGradient
+              }
+              start={{ x: 0.15, y: 0 }}
+              end={{ x: 0.85, y: 1 }}
+              style={[
+                styles.fabButton,
+                {
+                  borderColor: isMenuOpen ? COLORS.border : 'rgba(255, 255, 255, 0.32)',
+                },
+              ]}
+            >
+              <Animated.View style={{ transform: [{ rotate: fabRotate }] }}>
+                <Feather
+                  name="plus"
+                  size={26}
+                  color={isMenuOpen ? COLORS.textPrimary : COLORS.fabIconColor}
+                />
+              </Animated.View>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -757,9 +783,12 @@ const styles = StyleSheet.create({
     flex: 1,
     height: '100%',
     minHeight: 48,
+    zIndex: 2,
+  },
+  tabTouch: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 2,
   },
   tabContent: {
     alignItems: 'center',
