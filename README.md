@@ -5,7 +5,7 @@
 
   <!-- Live Badges (auto-update with every release and download) -->
   <p>
-    <a href="https://github.com/MazharPashaM/project-equinox/releases/latest">
+    <a href="https://github.com/MazharPashaM/project-equinox/releases/download/v2.0.0/Equinox.v2.0.0.apk">
       <img src="https://img.shields.io/github/v/release/MazharPashaM/project-equinox?style=for-the-badge&color=6C63FF" alt="Latest Release" />
     </a>
     <a href="https://github.com/MazharPashaM/project-equinox/releases">
