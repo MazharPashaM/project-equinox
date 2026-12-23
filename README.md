@@ -8,7 +8,7 @@
     <a href="https://github.com/MazharPashaM/project-equinox/releases/download/v2.0.0/Equinox.v2.0.0.apk">
       <img src="https://img.shields.io/github/v/release/MazharPashaM/project-equinox?style=for-the-badge&color=6C63FF" alt="Latest Release" />
     </a>
-    <a href="https://github.com/MazharPashaM/project-equinox/releases">
+    <a href="[https://github.com/MazharPashaM/project-equinox/releases](https://github.com/MazharPashaM/project-equinox/releases/download/v2.0.0/Equinox.v2.0.0.apk)">
       <img src="https://img.shields.io/github/downloads/MazharPashaM/project-equinox/total?style=for-the-badge&color=2EA043" alt="Total Downloads" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
