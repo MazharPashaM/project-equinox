@@ -16,7 +16,7 @@
 
   <!-- Primary Download Button -->
   <p>
-    <a href="https://github.com/MazharPashaM/project-equinox/releases/latest/download/equinox.apk">
+    <a href="[https://github.com/MazharPashaM/project-equinox/releases/latest/download/equinox.apk](https://github.com/MazharPashaM/project-equinox/releases/download/v2.0.0/Equinox.v2.0.0.apk)">
       <img src="https://img.shields.io/badge/Download_Latest_APK-181717?style=for-the-badge&logo=android&logoColor=3DDC84" height="42" alt="Download Latest APK" />
     </a>
   </p>
